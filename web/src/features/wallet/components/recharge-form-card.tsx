@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Gift, ExternalLink, Loader2, Receipt, WalletCards } from 'lucide-react'
+import {
+  Gift,
+  ExternalLink,
+  Loader2,
+  Receipt,
+  WalletCards,
+  FlaskConical,
+} from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -34,6 +41,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -81,6 +89,8 @@ interface RechargeFormCardProps {
   waffoMinTopup?: number
   onWaffoMethodSelect?: (method: WaffoPayMethod, index: number) => void
   enableWaffoPancakeTopup?: boolean
+  topupUsdMultiplier?: number
+  onOpenSimulate?: () => void
 }
 
 export function RechargeFormCard({
@@ -111,6 +121,8 @@ export function RechargeFormCard({
   waffoMinTopup,
   onWaffoMethodSelect,
   enableWaffoPancakeTopup,
+  topupUsdMultiplier = 1,
+  onOpenSimulate,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
@@ -202,16 +214,31 @@ export function RechargeFormCard({
       iconTone='success'
       disableHoverEffect
       action={
-        onOpenBilling ? (
-          <Button
-            variant='outline'
-            size='sm'
-            onClick={onOpenBilling}
-            className='w-full gap-2 sm:w-auto'
-          >
-            <Receipt className='h-4 w-4' />
-            {t('Order History')}
-          </Button>
+        onOpenBilling || onOpenSimulate ? (
+          <div className='flex w-full flex-wrap gap-2 sm:w-auto'>
+            {onOpenSimulate && (
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={onOpenSimulate}
+                className='w-full gap-2 sm:w-auto'
+              >
+                <FlaskConical className='h-4 w-4' />
+                {t('Simulate Topup')}
+              </Button>
+            )}
+            {onOpenBilling && (
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={onOpenBilling}
+                className='w-full gap-2 sm:w-auto'
+              >
+                <Receipt className='h-4 w-4' />
+                {t('Order History')}
+              </Button>
+            )}
+          </div>
         ) : null
       }
       contentClassName='space-y-4 sm:space-y-6'
@@ -274,6 +301,14 @@ export function RechargeFormCard({
                               </span>
                             )}
                           </div>
+                          {topupUsdMultiplier !== 1 && (
+                            <div className='text-xs text-emerald-600 dark:text-emerald-400'>
+                              {t('Will credit')}{' '}
+                              {formatCurrencyFromUSD(
+                                preset.value * topupUsdMultiplier
+                              )}
+                            </div>
+                          )}
                         </Button>
                       )
                     })}

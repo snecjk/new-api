@@ -47,6 +47,7 @@ interface StatusApiResponse {
     usd_exchange_rate?: number
     custom_currency_symbol?: string
     custom_currency_exchange_rate?: number
+    topup_usd_multiplier?: number
   }
 }
 
@@ -89,6 +90,10 @@ export function mapStatusDataToConfig(
     customCurrencyExchangeRate: toNumber(
       data.custom_currency_exchange_rate,
       DEFAULT_CURRENCY_CONFIG.customCurrencyExchangeRate
+    ),
+    topupUsdMultiplier: toNumber(
+      data.topup_usd_multiplier,
+      DEFAULT_CURRENCY_CONFIG.topupUsdMultiplier
     ),
   }
 

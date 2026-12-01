@@ -5234,6 +5234,17 @@
     "Zero retention": "零数据保留",
     "Zhipu": "智谱",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Simulate Topup": "模拟充值",
+    "Create a simulated topup for testing. No real payment channel is used.": "创建一笔模拟充值用于测试，不调用真实支付渠道。",
+    "Simulate": "模拟",
+    "Amount (USD)": "金额（美元）",
+    "Will credit": "实际到账",
+    "Simulated topup failed": "模拟充值失败",
+    "Simulated topup succeeded": "模拟充值成功",
+    "Actual Credited": "实际到账",
+    "Topup USD Multiplier": "充值美元倍率",
+    "Multiplier must be greater than 0": "倍率必须大于 0",
+    "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "充值美元金额在入账时应用的倍率（1 表示不赠送）"
   }
 }

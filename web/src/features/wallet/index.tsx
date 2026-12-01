@@ -18,16 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { getSelf } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
+import { simulateTopup } from './api'
 import { AffiliateRewardsCard } from './components/affiliate-rewards-card'
 import { BillingHistoryDialog } from './components/dialogs/billing-history-dialog'
 import { CreemConfirmDialog } from './components/dialogs/creem-confirm-dialog'
 import { PaymentConfirmDialog } from './components/dialogs/payment-confirm-dialog'
+import { SimulateTopupDialog } from './components/dialogs/simulate-topup-dialog'
 import { TransferDialog } from './components/dialogs/transfer-dialog'
 import { RechargeFormCard } from './components/recharge-form-card'
 import { SubscriptionPlansCard } from './components/subscription-plans-card'
@@ -79,10 +84,15 @@ export function Wallet(props: WalletProps) {
   const [selectedCreemProduct, setSelectedCreemProduct] =
     useState<CreemProduct | null>(null)
   const [showSubscriptionPanel, setShowSubscriptionPanel] = useState(true)
+  const [simulateDialogOpen, setSimulateDialogOpen] = useState(false)
+  const [simulating, setSimulating] = useState(false)
+  const authRole = useAuthStore((state) => state.auth.user?.role ?? ROLE.GUEST)
+  const isAdmin = authRole >= ROLE.ADMIN
 
   const { status } = useStatus()
   const { currency } = useSystemConfig()
   const { topupInfo, presetAmounts, loading: topupLoading } = useTopupInfo()
+  const topupUsdMultiplier = currency?.topupUsdMultiplier ?? 1
 
   // Calculate effective exchange rate - when display type is USD, use rate of 1
   const effectiveUsdExchangeRate = useMemo(() => {
@@ -231,6 +241,27 @@ export function Wallet(props: WalletProps) {
     return success
   }
 
+  // Handle admin simulate topup
+  const handleSimulate = async (amount: number): Promise<boolean> => {
+    if (!user?.id) return false
+    try {
+      setSimulating(true)
+      const response = await simulateTopup({ user_id: user.id, amount })
+      if (!response?.success) {
+        toast.error(response?.message || t('Simulated topup failed'))
+        return false
+      }
+      toast.success(t('Simulated topup succeeded'))
+      await fetchUser()
+      return true
+    } catch {
+      toast.error(t('Simulated topup failed'))
+      return false
+    } finally {
+      setSimulating(false)
+    }
+  }
+
   // Handle Creem product selection
   const handleCreemProductSelect = (product: CreemProduct) => {
     setSelectedCreemProduct(product)
@@ -328,6 +359,10 @@ export function Wallet(props: WalletProps) {
                   enableWaffoPancakeTopup={
                     topupInfo?.enable_waffo_pancake_topup
                   }
+                  topupUsdMultiplier={topupUsdMultiplier}
+                  onOpenSimulate={
+                    isAdmin ? () => setSimulateDialogOpen(true) : undefined
+                  }
                 />
               </div>
 
@@ -363,6 +398,15 @@ export function Wallet(props: WalletProps) {
         processing={processing || waffoProcessing || pancakeProcessing}
         discountRate={getDiscountRate()}
         usdExchangeRate={effectiveUsdExchangeRate}
+        topupUsdMultiplier={topupUsdMultiplier}
+      />
+
+      <SimulateTopupDialog
+        open={simulateDialogOpen}
+        onOpenChange={setSimulateDialogOpen}
+        onConfirm={handleSimulate}
+        processing={simulating}
+        topupUsdMultiplier={topupUsdMultiplier}
       />
 
       <TransferDialog

@@ -61,6 +61,18 @@ export async function getTopupInfo(): Promise<TopupInfoResponse> {
 }
 
 /**
+ * Admin-only: simulate a topup without invoking a real payment channel.
+ * Credits amount × quotaPerUnit × topup multiplier to the target user.
+ */
+export async function simulateTopup(request: {
+  user_id: number
+  amount: number
+}): Promise<ApiResponse<{ quota: number }>> {
+  const res = await api.post('/api/user/topup/simulate', request)
+  return res.data
+}
+
+/**
  * Redeem a topup code
  */
 export async function redeemTopupCode(

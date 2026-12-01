@@ -36,6 +36,8 @@ export interface CurrencyConfig {
   customCurrencySymbol: string
   /** Exchange rate from USD to the custom currency (used when type === CUSTOM) */
   customCurrencyExchangeRate: number
+  /** Multiplier applied to the USD topup amount when crediting quota */
+  topupUsdMultiplier: number
 }
 
 export interface SystemConfig {
@@ -54,6 +56,7 @@ export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
   usdExchangeRate: 1,
   customCurrencySymbol: '¤',
   customCurrencyExchangeRate: 1,
+  topupUsdMultiplier: 1,
 }
 
 interface SystemConfigState {

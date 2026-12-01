@@ -3,9 +3,11 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -30,6 +32,7 @@ const (
 	PaymentMethodWaffo        = "waffo"
 	PaymentMethodWaffoPancake = "waffo_pancake"
 	PaymentMethodBalance      = "balance"
+	PaymentMethodTest         = "test"
 )
 
 const (
@@ -39,6 +42,7 @@ const (
 	PaymentProviderWaffo        = "waffo"
 	PaymentProviderWaffoPancake = "waffo_pancake"
 	PaymentProviderBalance      = "balance"
+	PaymentProviderTest         = "test"
 )
 
 var (
@@ -140,7 +144,7 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 			return err
 		}
 
-		quota = topUp.Money * common.QuotaPerUnit
+		quota = topUp.Money * common.QuotaPerUnit * operation_setting.GetTopupUsdMultiplier()
 		err = tx.Model(&User{}).Where("id = ?", topUp.UserId).Updates(map[string]interface{}{"stripe_customer": customerId, "quota": gorm.Expr("quota + ?", quota)}).Error
 		if err != nil {
 			return err
@@ -353,11 +357,13 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		// - 其他订单（如易支付）：Amount 为美元数量，* QuotaPerUnit
 		if topUp.PaymentProvider == PaymentProviderStripe {
 			dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
-			quotaToAdd = int(decimal.NewFromFloat(topUp.Money).Mul(dQuotaPerUnit).IntPart())
+			dMultiplier := decimal.NewFromFloat(operation_setting.GetTopupUsdMultiplier())
+			quotaToAdd = int(decimal.NewFromFloat(topUp.Money).Mul(dQuotaPerUnit).Mul(dMultiplier).IntPart())
 		} else {
 			dAmount := decimal.NewFromInt(topUp.Amount)
 			dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
-			quotaToAdd = int(dAmount.Mul(dQuotaPerUnit).IntPart())
+			dMultiplier := decimal.NewFromFloat(operation_setting.GetTopupUsdMultiplier())
+			quotaToAdd = int(dAmount.Mul(dQuotaPerUnit).Mul(dMultiplier).IntPart())
 		}
 		if quotaToAdd <= 0 {
 			return errors.New("无效的充值额度")
@@ -423,8 +429,9 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			return err
 		}
 
-		// Creem 直接使用 Amount 作为充值额度（整数）
-		quota = topUp.Amount
+		// Creem 的 Amount 已经是产品配置的额度（非美元金额），
+		// 直接乘以运营配置的充值 USD 倍率（默认 1，不改变现有行为）
+		quota = int64(decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(operation_setting.GetTopupUsdMultiplier())).IntPart())
 
 		// 构建更新字段，优先使用邮箱，如果邮箱为空则使用用户名
 		updateFields := map[string]interface{}{
@@ -497,7 +504,8 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 
 		dAmount := decimal.NewFromInt(topUp.Amount)
 		dQuotaPerUnit := decimal.NewFromFloat(common.QuotaPerUnit)
-		quotaToAdd = int(dAmount.Mul(dQuotaPerUnit).IntPart())
+		dMultiplier := decimal.NewFromFloat(operation_setting.GetTopupUsdMultiplier())
+		quotaToAdd = int(dAmount.Mul(dQuotaPerUnit).Mul(dMultiplier).IntPart())
 		if quotaToAdd <= 0 {
 			return errors.New("无效的充值额度")
 		}
@@ -558,7 +566,7 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 			return errors.New("充值订单状态错误")
 		}
 
-		quotaToAdd = int(decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).IntPart())
+		quotaToAdd = int(decimal.NewFromInt(topUp.Amount).Mul(decimal.NewFromFloat(common.QuotaPerUnit)).Mul(decimal.NewFromFloat(operation_setting.GetTopupUsdMultiplier())).IntPart())
 		if quotaToAdd <= 0 {
 			return errors.New("无效的充值额度")
 		}
@@ -586,4 +594,67 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 	}
 
 	return nil
+}
+
+// maxSimulatedTopupAmountUSD 限制模拟充值的单次美元金额上限，防止误操作或恶意请求
+// 产生超大额度。充值额度本身会经 common.QuotaFromFloat 饱和处理，此处仅做业务上限校验。
+const maxSimulatedTopupAmountUSD = 1000000.0
+
+// TopupQuotaFromUSD 将充值美元金额换算为入账额度：
+// 美元金额 × QuotaPerUnit × 当前充值倍率，并按 int32 范围饱和，避免溢出。
+func TopupQuotaFromUSD(amountUSD float64) int {
+	return common.QuotaFromFloat(amountUSD * common.QuotaPerUnit * operation_setting.GetTopupUsdMultiplier())
+}
+
+// SimulateTopUp 创建一笔模拟成功的充值订单并为用户入账，用于管理员验证倍率逻辑。
+// 不调用任何真实支付渠道，入账额度 = 美元金额 × QuotaPerUnit × 当前充值倍率。
+func SimulateTopUp(userId int, amountUSD float64, callerIp string) (int, error) {
+	if userId <= 0 {
+		return 0, errors.New("无效的用户ID")
+	}
+	if math.IsNaN(amountUSD) || math.IsInf(amountUSD, 0) || amountUSD <= 0 {
+		return 0, errors.New("模拟充值金额无效")
+	}
+	if amountUSD > maxSimulatedTopupAmountUSD {
+		return 0, fmt.Errorf("模拟充值金额不能超过 %.0f 美元", maxSimulatedTopupAmountUSD)
+	}
+
+	quotaToAdd := TopupQuotaFromUSD(amountUSD)
+	if quotaToAdd <= 0 {
+		return 0, errors.New("模拟充值额度无效")
+	}
+
+	now := common.GetTimestamp()
+	topUp := &TopUp{
+		UserId:          userId,
+		Amount:          int64(amountUSD),
+		Money:           amountUSD,
+		TradeNo:         fmt.Sprintf("test-%d-%d-%s", userId, now, common.GetRandomString(8)),
+		PaymentMethod:   PaymentMethodTest,
+		PaymentProvider: PaymentProviderTest,
+		CreateTime:      now,
+		CompleteTime:    now,
+		Status:          common.TopUpStatusSuccess,
+	}
+
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(topUp).Error; err != nil {
+			return err
+		}
+		result := tx.Model(&User{}).Where("id = ?", userId).Update("quota", gorm.Expr("quota + ?", quotaToAdd))
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("用户不存在")
+		}
+		return nil
+	})
+	if err != nil {
+		common.SysError("simulate topup failed: " + err.Error())
+		return 0, errors.New("模拟充值失败，请稍后重试")
+	}
+
+	RecordTopupLog(userId, fmt.Sprintf("模拟充值成功，充值金额: %v，支付金额：%.2f", logger.FormatQuota(quotaToAdd), amountUSD), callerIp, PaymentMethodTest, PaymentProviderTest)
+	return quotaToAdd, nil
 }
