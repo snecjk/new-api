@@ -221,10 +221,16 @@ export function RechargeFormCard({
                 variant='outline'
                 size='sm'
                 onClick={onOpenSimulate}
-                className='w-full gap-2 sm:w-auto'
+                title={t(
+                  'Admin only: simulate a topup without a real payment channel'
+                )}
+                className='w-full gap-2 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 sm:w-auto'
               >
                 <FlaskConical className='h-4 w-4' />
                 {t('Simulate Topup')}
+                <span className='rounded bg-amber-500/15 px-1 py-0.5 text-[10px] leading-none font-semibold tracking-wide'>
+                  {t('TEST')}
+                </span>
               </Button>
             )}
             {onOpenBilling && (
@@ -259,56 +265,48 @@ export function RechargeFormCard({
                         preset.discount ||
                         topupInfo?.discount?.[preset.value] ||
                         1.0
-                      const {
-                        displayValue,
-                        actualPrice,
-                        savedAmount,
-                        hasDiscount,
-                      } = calculatePresetPricing(
-                        preset.value,
-                        priceRatio,
-                        discount,
-                        usdExchangeRate
-                      )
+                      const { displayValue, actualPrice, hasDiscount } =
+                        calculatePresetPricing(
+                          preset.value,
+                          priceRatio,
+                          discount,
+                          usdExchangeRate
+                        )
                       return (
                         <Button
                           key={preset.value}
                           variant='outline'
                           className={cn(
-                            'flex min-h-16 flex-col items-start rounded-lg px-3 py-2.5 text-left whitespace-normal sm:min-h-[72px] sm:p-4',
+                            'flex h-auto min-h-16 flex-col items-start justify-between gap-0 rounded-lg px-3 py-2.5 text-left whitespace-normal sm:min-h-[88px] sm:p-4',
                             selectedPreset === preset.value
                               ? 'border-foreground bg-foreground/5 dark:border-foreground dark:bg-foreground/10'
                               : 'border-muted'
                           )}
                           onClick={() => onSelectPreset(preset)}
                         >
-                          <div className='flex w-full items-center justify-between'>
-                            <div className='text-base font-semibold sm:text-lg'>
+                          <div className='flex w-full items-start justify-between gap-2'>
+                            <div className='text-base leading-tight font-semibold sm:text-lg'>
                               {formatNumber(displayValue)}
                             </div>
                             {hasDiscount && (
-                              <div className='text-xs font-medium text-green-600'>
+                              <span className='shrink-0 rounded bg-green-500/10 px-1 py-0.5 text-[10px] leading-none font-medium text-green-600'>
                                 {getDiscountLabel(discount)}
-                              </div>
-                            )}
-                          </div>
-                          <div className='text-muted-foreground mt-1.5 w-full text-xs sm:mt-2'>
-                            Pay {formatCurrency(actualPrice)}
-                            {hasDiscount && savedAmount > 0 && (
-                              <span className='text-green-600'>
-                                {' '}
-                                • Save {formatCurrency(savedAmount)}
                               </span>
                             )}
                           </div>
-                          {topupUsdMultiplier !== 1 && (
-                            <div className='text-xs text-emerald-600 dark:text-emerald-400'>
-                              {t('Will credit')}{' '}
-                              {formatCurrencyFromUSD(
-                                preset.value * topupUsdMultiplier
-                              )}
+                          <div className='mt-1 flex w-full flex-col gap-0.5'>
+                            <div className='text-muted-foreground text-xs leading-tight'>
+                              Pay {formatCurrency(actualPrice)}
                             </div>
-                          )}
+                            {topupUsdMultiplier !== 1 && (
+                              <div className='inline-flex w-fit items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] leading-none font-medium text-emerald-600 tabular-nums dark:text-emerald-400'>
+                                {t('Will credit')}{' '}
+                                {formatCurrencyFromUSD(
+                                  preset.value * topupUsdMultiplier
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </Button>
                       )
                     })}

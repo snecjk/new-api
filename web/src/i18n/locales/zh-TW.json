@@ -5245,6 +5245,8 @@
     "Actual Credited": "實際到帳",
     "Topup USD Multiplier": "充值美元倍率",
     "Multiplier must be greater than 0": "倍率必須大於 0",
-    "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "充值美元金額在入帳時套用的倍率（1 表示不贈送）"
+    "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "充值美元金額在入帳時套用的倍率（1 表示不贈送）",
+    "Admin only: simulate a topup without a real payment channel": "僅管理員可見：不呼叫真實支付管道，模擬一筆儲值",
+    "TEST": "測試"
   }
 }

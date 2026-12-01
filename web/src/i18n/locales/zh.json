@@ -5245,6 +5245,8 @@
     "Actual Credited": "实际到账",
     "Topup USD Multiplier": "充值美元倍率",
     "Multiplier must be greater than 0": "倍率必须大于 0",
-    "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "充值美元金额在入账时应用的倍率（1 表示不赠送）"
+    "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "充值美元金额在入账时应用的倍率（1 表示不赠送）",
+    "Admin only: simulate a topup without a real payment channel": "仅管理员可见：不调用真实支付渠道，模拟一笔充值",
+    "TEST": "测试"
   }
 }

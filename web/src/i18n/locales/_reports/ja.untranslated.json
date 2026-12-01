@@ -9,5 +9,6 @@
   "Actual Credited": "Actual Credited",
   "Topup USD Multiplier": "Topup USD Multiplier",
   "Multiplier must be greater than 0": "Multiplier must be greater than 0",
-  "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)"
+  "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)",
+  "Admin only: simulate a topup without a real payment channel": "Admin only: simulate a topup without a real payment channel"
 }
