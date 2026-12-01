@@ -29,8 +29,14 @@ services:
       - LANGFUSE_ENABLED=${LANGFUSE_ENABLED:-false}
       - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
       - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+      # 自建实例把 LANGFUSE_BASE_URL 设为可达的 HTTPS origin（仅 origin，无 path/query）。
       - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL:-https://us.cloud.langfuse.com}
+      - LANGFUSE_ENVIRONMENT=${LANGFUSE_ENVIRONMENT:-production}
+      - LANGFUSE_SAMPLE_RATE=${LANGFUSE_SAMPLE_RATE:-1}
       - LANGFUSE_CAPTURE_CONTENT=${LANGFUSE_CAPTURE_CONTENT:-false}
+      - LANGFUSE_MAX_CONTENT_BYTES=${LANGFUSE_MAX_CONTENT_BYTES:-8192}
+      - LANGFUSE_EXPORT_TIMEOUT_SECONDS=${LANGFUSE_EXPORT_TIMEOUT_SECONDS:-5}
+      - LANGFUSE_FLUSH_TIMEOUT_SECONDS=${LANGFUSE_FLUSH_TIMEOUT_SECONDS:-5}
 #      - SQL_DSN=postgresql://root:123456@postgres:5432/new-api # ⚠️ IMPORTANT: Change the password in production!
       - SQL_DSN=root:622851Tt.@tcp(mysql:3306)/new-api  # Point to the mysql service
 #      - LOG_SQL_DSN=postgresql://root:123456@postgres:5432/new-api-log # OPTIONAL: If you want a separate database for logging, uncomment and set this

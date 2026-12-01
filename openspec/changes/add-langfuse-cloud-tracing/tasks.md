@@ -1,8 +1,8 @@
 # Tasks
 
-应用实现与离线修复已完成；以下复选框按实际验证结果更新，真实 Cloud 联调仍待执行。Go 测试采用确定性 fixture，setup/fatal 用 require，值断言用 assert；不得使用真实密钥或随机压力/睡眠测试代替行为验证。验证命令、计费与导出故障 fixture 以及既有 Gemini 并发测试限制见 docs/langfuse-cloud-tracing.md 第 13 节。
+应用实现与离线修复已完成；以下复选框按实际验证结果更新，真实实例联调仍待执行（目标实例已切换为自建 Langfuse 4.91）。Go 测试采用确定性 fixture，setup/fatal 用 require，值断言用 assert；不得使用真实密钥或随机压力/睡眠测试代替行为验证。验证命令、计费与导出故障 fixture 以及既有 Gemini 并发测试限制见 docs/langfuse-cloud-tracing.md 第 13 节。
 
-## 1. 观测包、配置与 Cloud exporter
+## 1. 观测包、配置与 exporter
 
 - [x] 1.1 在根模块新增 `pkg/observability`，锁定相容的 OTEL API/SDK/HTTP exporter 依赖；验证根模块编译且该包不依赖 controller/relay/service，`relaykit/go.mod` 与公共 API 不变。
 - [x] 1.2 实现 design 配置表的默认值、范围、URL origin 和遮罩密钥校验及禁用路径；表驱动测试覆盖缺失/合法/遮罩凭据、NaN/Inf/越界采样、错误 URL 与关闭时零导出网络请求。
@@ -39,9 +39,9 @@
 - [x] 5.1 运行 HTTP/SSE 与 OTLP fixture 的联合用例，在 exporter 阻塞/拒绝鉴权/限流/断网模拟下断言模型调用结果、计费与重试次数不受其返回值控制；检查有界队列丢弃和 shutdown，执行相关包 `go test -race` 排查快照竞争。
 - [x] 5.2 运行新增观测包、controller、relay、service、common 的相关测试及根模块构建；另执行 `cd relaykit && GOWORK=off go build ./...` 确认独立构建。记录命令和结果，区分既有失败与本次回归，不为本功能修改无关测试。
 - [x] 5.3 在部署接入说明中提供可复制的各协议请求、SSE 请求、重试/中断流步骤、request ID 查询方法、采样与回滚步骤；使用占位 new-api token/模型，离线验证命令结构和真实支持路由，不把 Langfuse 项目密钥用作模型调用 token。注明仅设置三项官方变量或安装 agent skill 不会代替应用埋点；真实 `.env`/Secret 由操作者配置，实施不自动覆盖。
-- [ ] 5.4 操作者注入完整配对凭据后，先用现有 Chat Completions 接口完成第一条真实非流式调用；在请求结束及导出后的 60 秒观察窗口内，用响应 request ID 在目标项目定位根与 generation，核对模型、结果、可获得的 usage 和默认无正文。查不到记录则保留本项未完成，记录脱敏诊断，不自动重发模型请求。
-- [ ] 5.5 首条真实 trace 验收通过后，在指定 Cloud 项目实际验证四种文本协议、转换路径、重试与中断流，记录 request ID 对应的 Cloud trace 和预期字段；凭据未提供时明确保持本项及 5.4 未完成，不阻塞开发和离线测试，也不将离线 fixture 成功认作 Cloud 验收成功。
-- [x] 5.6 执行 `openspec validate add-langfuse-cloud-tracing --strict` 并核对 scope、测试与实现一致；在有真实 Cloud 验收证据之前不宣称接入已完成。
+- [ ] 5.4 操作者注入完整配对凭据后，先用现有 Chat Completions 接口完成第一条真实非流式调用；在请求结束及导出后的 60 秒观察窗口内，用响应 request ID 在目标 Langfuse 项目（自建实例）定位根与 generation，核对模型、结果、可获得的 usage 和默认无正文。查不到记录则保留本项未完成，记录脱敏诊断，不自动重发模型请求。
+- [ ] 5.5 首条真实 trace 验收通过后，在指定 Langfuse 项目实际验证四种文本协议、转换路径、重试与中断流，记录 request ID 对应的 trace 和预期字段；凭据未提供时明确保持本项及 5.4 未完成，不阻塞开发和离线测试，也不将离线 fixture 成功认作验收成功。
+- [x] 5.6 执行 `openspec validate add-langfuse-cloud-tracing --strict` 并核对 scope、测试与实现一致；在有真实实例验收证据之前不宣称接入已完成。
 
 ## 6. 扩大正文采集上限（用户追加）
 

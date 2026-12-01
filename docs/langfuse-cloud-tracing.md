@@ -1,15 +1,15 @@
-# Langfuse Cloud 追踪接入说明
+# Langfuse 追踪接入说明
 
-本文档说明 new-api 如何向用户指定的 Langfuse Cloud 项目导出 OTLP 追踪，以及如何在部署环境中启用、配置和验收。
+本文档说明 new-api 如何向操作者配置的 Langfuse 实例（Langfuse Cloud 或自建）导出 OTLP 追踪，以及如何在部署环境中启用、配置和验收。
 
 ## 1. 概览
 
-new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连美国区 `https://us.cloud.langfuse.com`，不部署 Langfuse 服务或 Collector，不引入 Python/Node sidecar。
+new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连 `LANGFUSE_BASE_URL`，默认指向 Langfuse Cloud 美国区 `https://us.cloud.langfuse.com`，也可以指向自建 Langfuse 的 HTTPS origin（本次实测 4.91.0）。代理侧不部署 Langfuse 服务或 Collector，不引入 Python/Node sidecar。
 
 - 追踪能力默认**关闭**，必须显式启用。
 - 仅统一 Relay 入口中的 OpenAI Chat Completions、OpenAI Responses（含 compact）、Claude Messages、Gemini 文本生成及 Chat 转 Responses 路径提供追踪。
 - 图片、音频、视频、embedding、rerank、异步任务、Realtime WebSocket 等非文本操作**首期不启用**专项追踪。
-- 追踪故障（Cloud 不可达、鉴权失败、限流、队列满）不影响模型代理与计费，业务请求继续正常返回。
+- 追踪故障（Langfuse 不可达、鉴权失败、限流、队列满）不影响模型代理与计费，业务请求继续正常返回。
 
 ## 2. 环境变量配置
 
@@ -20,7 +20,7 @@ new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连美国区 `https://us.clou
 | `LANGFUSE_ENABLED` | `false` | 必须显式设为 `true` 才会启用导出 |
 | `LANGFUSE_PUBLIC_KEY` | 无默认值 | 项目 Public Key，由部署环境提供 |
 | `LANGFUSE_SECRET_KEY` | 无默认值 | 项目 Secret Key，始终仅后端可见，示例中使用占位符 |
-| `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com` | 仅接受 origin（无 path/query），强制 HTTPS |
+| `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com` | 仅接受 origin（无 path/query），强制 HTTPS；自建实例填其 HTTPS origin |
 | `LANGFUSE_ENVIRONMENT` | `production` | 部署环境标识，演示可用 `development` |
 | `LANGFUSE_SAMPLE_RATE` | `1` | 有限数，闭区间 `[0,1]`；生产可调整为 `0.1` |
 | `LANGFUSE_CAPTURE_CONTENT` | `false` | 是否捕获输入/输出文本，默认关闭 |
@@ -32,8 +32,8 @@ new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连美国区 `https://us.clou
 
 ```dotenv
 LANGFUSE_ENABLED=true
-LANGFUSE_BASE_URL=https://us.cloud.langfuse.com
-LANGFUSE_PUBLIC_KEY=pk-lf-30306af3-2e67-4762-8868-5c316f076099
+LANGFUSE_BASE_URL=https://langfuse.example.com
+LANGFUSE_PUBLIC_KEY=pk-lf-REPLACE_WITH_YOUR_PUBLIC_KEY
 LANGFUSE_SECRET_KEY=sk-lf-REPLACE_WITH_FULL_SECRET_KEY
 LANGFUSE_ENVIRONMENT=development
 LANGFUSE_SAMPLE_RATE=1
@@ -43,12 +43,22 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 
 > **注意**：上述 Public Key 仅用于说明格式，Secret Key 必须替换为与之配对的完整值。遮罩的 Secret Key 无法执行真实联调。如果完整 Secret Key 丢失，应在目标 Langfuse 项目重新创建一对 Public/Secret Key 并同时更新两项环境变量，不根据遮罩片段或 Public Key 尝试重建。
 
+### 自建 Langfuse 实例
+
+`LANGFUSE_BASE_URL` 只接受 HTTPS origin（无 path/query/fragment）。自建实例填其 Web 地址源，例如 `https://langfuse.example.com`；程序会自动拼接 `/api/public/otel/v1/traces`，不要在变量里附加路径。
+
+- 实例须能被 new-api 进程或容器访问；跨 NAT、Tailscale Funnel 或其他隧道时，先确认容器内可访问 `GET <origin>/api/public/health`。
+- 仅使用受信任的 TLS 证书；exporter 强制 TLS 1.2+ 并校验证书，不提供跳过校验的开关。
+- 自建实例版本须支持 OTLP ingestion 与 `x-langfuse-ingestion-version: 4`（本次实测 4.91.0）。
+- 容器若设置 `HTTPS_PROXY`，exporter 会遵循；必要时通过 `NO_PROXY` 放行该 origin。
+- 自建实例的容量、保留期与备份由操作者自行维护；Langfuse 不可用时导出按第 7 节丢弃，不影响业务。
+
 ## 3. 启用策略
 
 - 初始化在 `.env` 加载和 logger 初始化之后、网关接流量之前完成。
 - 启用开关为 `false` 时不创建任何网络组件，不发送追踪请求，代理保持原有行为。
 - 启用但密钥缺失、遮罩、地址非法、采样率越界等配置错误时，输出脱敏诊断并降级关闭导出，**不中断网关启动**。
-- 网络不可达由后台导出处理，不进行阻塞启动的 Cloud 探测。
+- 网络不可达由后台导出处理，不进行阻塞启动的 endpoint 探测。
 
 ## 4. 追踪范围与生命周期
 
@@ -112,9 +122,9 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 
 百万 token 长上下文可配置输入、输出各 32 MiB（LANGFUSE_MAX_CONTENT_BYTES=33554432），通用默认仍为 8192。该预算按 UTF-8 和 JSON 转义后的字节计算，token 与字节的换算随分词器和文本变化，并非 32 MiB 固定等于 1M token。使用真实分词器确认的百万 token 文本做完整性验收；超过字节预算仍安全截断。配置仅影响新请求，不回填历史记录。大正文建议导出及退出 flush 超时均为 30 秒。
 
-正文上限超过 1 MiB 时通过 gzip 导出，每批一个 observation；队列按输入/输出预算缩小，在 32 MiB 配置下最多接纳两个未完成导出的 span（包含正在导出的 span），避免仍排队数十条大正文。高并发或 Cloud 故障时仍可能非阻塞丢弃 telemetry；这不会改变模型上下文、客户端响应或计费。
+正文上限超过 1 MiB 时通过 gzip 导出，每批一个 observation；队列按输入/输出预算缩小，在 32 MiB 配置下最多接纳两个未完成导出的 span（包含正在导出的 span），避免仍排队数十条大正文。高并发或 endpoint 故障时仍可能非阻塞丢弃 telemetry；这不会改变模型上下文、客户端响应或计费。
 
-Cloud 可能把超大正文自动转存为文本 media，API 的 input/output 则返回 `@@@langfuseMedia:...|source=field_size_limit@@@` 引用。这不是应用的截断标记。核对完整性时须通过 `/api/public/media/{mediaId}` 获取下载地址，再下载原文检查字节长度与哈希；不要把引用字符串的长度当成原文长度，也不要公开有时效的签名下载地址。
+Langfuse 服务端可能把超大正文自动转存为文本 media，API 的 input/output 则返回 `@@@langfuseMedia:...|source=field_size_limit@@@` 引用。这不是应用的截断标记。核对完整性时须通过 `/api/public/media/{mediaId}` 获取下载地址，再下载原文检查字节长度与哈希；不要把引用字符串的长度当成原文长度，也不要公开有时效的签名下载地址。
 
 > 自由文本 opt-in 不能保证自动脱敏，操作者应知悉任意自由文本可能仍含敏感内容。不要使用生产密钥或私人数据作为测试 prompt。
 
@@ -122,13 +132,13 @@ Cloud 可能把超大正文自动转存为文本 media，API 的 input/output �
 
 - 后台 exporter 使用独立 HTTP transport，**不复用**携带上游密钥的 relay HTTP client，强制 TLS 1.2+ 正常证书验证。
 - 通常队列 512 spans、批次 64、间隔 1 秒；正文开启且预算大于 64 KiB 时每批 1 span、队列至多 32。预算超过 1 MiB 后使用 gzip，队列容量为 max(2, floor(64 MiB / (2 × 正文预算)))；32 MiB 配置对应 2 spans，容量包含导出中的 span。队列满**非阻塞丢弃**，丢弃计数可通过诊断读取。
-- Cloud 返回 401/403 不重试，429/可重试 5xx 按 SDK 限时退避。
+- Langfuse 返回 401/403 不重试，429/可重试 5xx 按 SDK 限时退避。
 - 错误 hook 限频打印受控分类（authentication_failed/rate_limited/server_error/transport_failed），**不记录可能含 URL/header/payload 的原始 exporter error**。`Exporter.DropCount()` 与 `FailureCount()` 分别提供丢弃与导出失败计数。
 - 禁止每次请求另开 goroutine 执行同步 HTTP 上报。
 
 ## 8. 退出与 flush
 
-HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执行 provider shutdown（包含待完成 batch flush），不复用可能已超时的 drain/request context。Cloud 不可达不会导致无限等待。进程异常终止（SIGKILL、崩溃、断网）时允许丢失未导出的记录。
+HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执行 provider shutdown（包含待完成 batch flush），不复用可能已超时的 drain/request context。endpoint 不可达不会导致无限等待。进程异常终止（SIGKILL、崩溃、断网）时允许丢失未导出的记录。
 
 ## 9. 验收步骤（离线）
 
@@ -145,7 +155,7 @@ HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执�
 1. 使用现有 `/v1/chat/completions` 接口完成一次真实非流式调用，使用独立的 new-api token 和实例实际可用模型。
 2. 保存响应的 `X-Oneapi-Request-Id`。
 3. 请求结束及导出后，在目标 Langfuse 项目按 request ID 定位根 observation 和 generation，核对模型、结果、可获得的 usage，默认不含对话正文。
-4. 以 60 秒作为人工验收观察窗口，不把它描述为 Langfuse Cloud 的可用性保证。
+4. 以 60 秒作为人工验收观察窗口，不把它描述为 Langfuse 实例的可用性保证。
 5. 查不到记录则保留失败状态，记录脱敏诊断，不盲目重发模型请求。
 
 ### 9.4 扩展验证
@@ -159,9 +169,9 @@ HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执�
 ## 11. 注意事项
 
 - 仅设置 `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY`/`LANGFUSE_BASE_URL` 三项官方变量，**不会**自动生成 trace；必须还启用 `LANGFUSE_ENABLED=true` 并完成应用埋点。
-- 安装 Langfuse 官方 agent skill、创建 API Key、启动服务或健康检查成功，**不等同于**已实现追踪，也不能作为 Cloud 验收通过的证据。
-- 文本内容会发往美国区 Langfuse Cloud，默认关闭内容捕获，由操作者显式选择开启。
-- 在有真实 Cloud 验收证据之前，不宣称接入已完成。
+- 安装 Langfuse 官方 agent skill、创建 API Key、启动服务或健康检查成功，**不等同于**已实现追踪，也不能作为实例验收通过的证据。
+- 文本内容会发往 `LANGFUSE_BASE_URL` 指向的实例（Cloud 或自建），默认关闭内容捕获，由操作者显式选择开启。
+- 在有真实实例验收证据之前，不宣称接入已完成。
 
 ## 12. 可复制请求与验收记录
 
@@ -204,12 +214,12 @@ curl -N -sS -H "Authorization: Bearer $NEW_API_TOKEN" -H 'Content-Type: applicat
 
 采样验收可设 `LANGFUSE_SAMPLE_RATE=0` 并重启，确认业务正常且不新增 trace；恢复 `1` 后验证完整链路。401/403 表示该批次鉴权失败，不触发模型重试，也不证明接入完成。
 
-**当前 Cloud 联通验证：已通过本地模拟上游验证。** 完整配对凭据已注入被 Git 忽略的本地环境文件；使用当前源码启动的独立实例已将非流式和 SSE 请求上报至目标 Cloud 项目，并通过 Cloud API 读回核对，详见第 14 节。尚未调用真实模型供应商，也未完成多协议、转换、重试及中断流的完整 Cloud 验收，任务 5.4、5.5 保持未完成。
+**旧 Cloud 项目的联通验证（历史记录）：已通过本地模拟上游验证。** 完整配对凭据已注入被 Git 忽略的本地环境文件；使用当前源码启动的独立实例已将非流式和 SSE 请求上报至旧 Cloud 项目，并通过 Cloud API 读回核对，详见第 14 节。该记录不代表当前自建实例。尚未调用真实模型供应商，也未完成多协议、转换、重试及中断流的完整实例验收，任务 5.4、5.5 保持未完成。
 
 
 ## 13. 开发验证记录（2026-11-24）
 
-以下离线验证已通过，未向真实 Cloud 项目或模型服务发送验收请求：
+以下离线验证已通过，未向真实实例或模型服务发送验收请求：
 
     go test ./pkg/observability ./relay ./controller ./relay/channel/openai ./relay/channel/claude ./relay/channel/gemini ./service ./common
     go test -race ./pkg/observability ./relay ./relay/common ./controller ./relay/channel/openai ./relay/channel/claude
@@ -223,9 +233,11 @@ relay_e2e_test.go 使用隔离 SQLite、真实 controller/渠道选择/HTTP 解�
 
 Langfuse 根据识别模型展示的参考成本，不代表 new-api 的分组倍率、优惠或最终扣费；应以网关结算记录对账。
 
-Gemini 既有测试并行执行 gin.SetMode 会触发包级全局变量竞态；本次未修改这些无关测试。该包使用 -parallel 1 通过竞态检查，其余上述相关包按默认并发通过；不能将此记录表述为整个仓库默认并发竞态检查通过。真实模型及完整 Cloud 5.4、5.5 验收仍待执行。
+Gemini 既有测试并行执行 gin.SetMode 会触发包级全局变量竞态；本次未修改这些无关测试。该包使用 -parallel 1 通过竞态检查，其余上述相关包按默认并发通过；不能将此记录表述为整个仓库默认并发竞态检查通过。真实模型及完整实例 5.4、5.5 验收仍待执行。
 
-## 14. 本地启动及 Cloud 联通验证（2026-11-24）
+## 14. 本地启动及 Cloud 联通验证（2026-11-24，历史记录：旧 Cloud 项目）
+
+> 第 14-16 节记录的是切换到自建实例之前、针对 `https://us.cloud.langfuse.com` 旧项目的验收，保留作为历史证据；当前目标实例的验收见 9.3/9.4。
 
 使用当前源码编译服务，在 `http://localhost:13000` 启动；原有 3000 端口容器保持运行。测试使用独立 SQLite 数据库及 `127.0.0.1:18081` 模拟 OpenAI 上游，不调用真实模型供应商。Langfuse 使用目标美国区 Cloud 项目，environment 为 `local-validation`。
 

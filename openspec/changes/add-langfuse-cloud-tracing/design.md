@@ -17,32 +17,32 @@
 | `relaykit/dto/openai_response.go` | Usage 包含 UsageSource、UsageSemantic、缓存/推理字段；计费还可能使用 BillingUsage |
 | `go.mod` | OTEL API/trace v1.34.0 为间接依赖，未发现 relay Langfuse 初始化或 exporter |
 
-目标查看项目为 `cmwtkpt3c024dad0dvz4xhvtx`，Cloud 主机为 `https://us.cloud.langfuse.com`。项目 ID 仅用于验收定位，不参与 ingestion URL 构造；须使用这个项目的密钥。遮罩的 Secret Key 无法执行真实联调。
+目标查看项目已切换为操作者的自建 Langfuse 实例（4.91.0，经 HTTPS origin 暴露）；`LANGFUSE_BASE_URL` 是唯一的实例输入，Cloud 与自建共用同一 OTLP 路径。项目 ID 仅用于验收定位，不参与 ingestion URL 构造；须使用该项目的配对密钥。遮罩的 Secret Key 无法执行真实联调。
 
-本次更新以用户最近提供的 `pk-lf-30306af3-2e67-4762-8868-5c316f076099` 作为专用部署示例，替代前一轮提供的 Public Key；该值不是程序默认值，也不能据此验证新密钥确实属于上述项目。Cloud 验收须确认项目归属。最近提供的 Secret Key 仍是遮罩展示，本设计不保存其片段或声称具备完整密钥。
+专用部署示例只使用占位凭据；真实 Public/Secret Key 仅存在于部署环境，本设计不保存其值。凭据格式通过不代表鉴权成功，验收须在目标项目内确认归属。
 
 ## Goals / Non-Goals
 
-**Goals:** 使用根模块内、可关闭且有资源上限的追踪设施；一次请求串联所有实际尝试；对 SSE 和计费保持旁路；把 Cloud 协议映射集中起来。
+**Goals:** 使用根模块内、可关闭且有资源上限的追踪设施；一次请求串联所有实际尝试；对 SSE 和计费保持旁路；把 Langfuse 协议映射集中起来。
 
 **Non-Goals:** 不改变渠道配置或把模型请求改发 Langfuse Gateway；不修改计费表达式、数据库结构或 relaykit；不注入 upstream tracing/baggage header；不承诺异常退出、网络持续故障时追踪无损。
 
 ## Decisions
 
-### 1. 使用 Go 官方 OTEL SDK + OTLP/HTTP 直连 Cloud
+### 1. 使用 Go 官方 OTEL SDK + OTLP/HTTP 直连 Langfuse
 
-链路：`调用方 → new-api relay → 现有上游模型`；观测旁路：`已完成 span → 有界 batch processor → Langfuse Cloud`。无需 Python/Node sidecar、Collector 或自托管 Langfuse。与新增每个供应商专用 SDK 相比，直接覆盖网关真实控制的边界，避免更换请求栈。
+链路：`调用方 → new-api relay → 现有上游模型`；观测旁路：`已完成 span → 有界 batch processor → Langfuse`。无需 Python/Node sidecar，也不需要额外部署 Collector；自建 Langfuse 实例同样直连。与新增每个供应商专用 SDK 相比，直接覆盖网关真实控制的边界，避免更换请求栈。
 
 建议新增 `pkg/observability`，管理配置、TracerProvider、Langfuse 属性映射、不可变快照、采样、文本上限和限频错误报告；它不导入 controller/relay/service。relay 层将白名单标量和通用快照传入，避免包循环依赖。必要的每次尝试状态在根模块 RelayInfo 或其 request context 中持有；不把根模块依赖下沉到 `relaykit/`。
 
 使用专有 provider/tracer，不全局替换其他可能存在的 OTEL provider。SDK/exporter 与已有 OTEL API 选择相容版本并锁定，先考虑同一稳定版本系列；不为本功能执行无关依赖升级。
 
-### 2. 固定正确的美国区 ingestion 边界
+### 2. 固定正确的 ingestion 边界
 
 - 应用读取 `LANGFUSE_BASE_URL`，规范化尾部 `/` 后拼接 `/api/public/otel/v1/traces`；不是控制台的 `/project/.../traces` URL。仅接受 origin（无 path，或单个 `/`），强制 HTTPS 和正常证书验证，不继承 relay 的跳过 TLS 验证开关。
-- exporter 使用 HTTP/protobuf；Cloud 不支持 OTLP/gRPC。端点参数要传完整 traces URL，避免 SDK 再拼接错误路径。
-- 后端构造 `Authorization: Basic base64(public_key:secret_key)` 与 `x-langfuse-ingestion-version: 4`；不要求操作者另设 OTEL headers，也不输出 header 值。Cloud 401/403 不重试，429/可重试 5xx 按 SDK 限时退避；固定实例出口，拒绝跨 origin 重定向携带凭据。
-- 正式配置只面向用户指定的 Cloud；离线测试通过注入内存 exporter、RoundTripper 或 TLS 测试服务验证，不为生产设置增加 insecure 开关。
+- exporter 使用 HTTP/protobuf；Langfuse OTLP 端点仅支持 HTTP/protobuf，不支持 gRPC。端点参数要传完整 traces URL，避免 SDK 再拼接错误路径。
+- 后端构造 `Authorization: Basic base64(public_key:secret_key)` 与 `x-langfuse-ingestion-version: 4`；不要求操作者另设 OTEL headers，也不输出 header 值。Langfuse 401/403 不重试，429/可重试 5xx 按 SDK 限时退避；固定实例出口，拒绝跨 origin 重定向携带凭据。
+- 正式配置只面向操作者指定的实例；离线测试通过注入内存 exporter、RoundTripper 或 TLS 测试服务验证，不为生产设置增加 insecure 开关。
 - 当前官方文档已将 legacy trace/observation ingestion 迁移至 OTLP；不采用旧 `/api/public/ingestion` 或未核验兼容性的社区 Go SDK。
 
 ### 3. 环境变量与启动策略
@@ -53,7 +53,7 @@
 | --- | --- |
 | `LANGFUSE_ENABLED` | `false`；必须显式启用 |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | 无默认值；校验前缀、非空及非遮罩；始终仅后端可见 |
-| `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com` |
+| `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com`（Cloud 默认；自建填其 HTTPS origin） |
 | `LANGFUSE_ENVIRONMENT` | `production`；受限字符串，演示配置用 `development` |
 | `LANGFUSE_SAMPLE_RATE` | `1`；有限数，闭区间 `[0,1]`；生产可调整为 `0.1` |
 | `LANGFUSE_CAPTURE_CONTENT` | `false` |
@@ -61,9 +61,9 @@
 | `LANGFUSE_EXPORT_TIMEOUT_SECONDS` | `5`；有效范围 `1..30`，覆盖本次导出及其重试 |
 | `LANGFUSE_FLUSH_TIMEOUT_SECONDS` | `5`；有效范围 `1..30` |
 
-禁用时不创建 exporter；启用但缺少密钥、包含 `•`/`*` 遮罩、地址或数值非法时，限频输出脱敏原因并降级关闭。错误配置不打断网关启动，不静默把非法采样率改成全量。网络不可达由后台导出处理，不进行阻塞启动的 Cloud 探测。
+禁用时不创建 exporter；启用但缺少密钥、包含 `•`/`*` 遮罩、地址或数值非法时，限频输出脱敏原因并降级关闭。错误配置不打断网关启动，不静默把非法采样率改成全量。网络不可达由后台导出处理，不进行阻塞启动的 endpoint 探测。
 
-上述本地检查不验证密钥有效性或项目归属；只有真实 Cloud 请求及项目内查询能证明它们。若完整 Secret Key 未保存，应在目标项目重新创建一对 Public/Secret Key 并同时更新部署值，不根据 Public Key 或遮罩片段尝试重建。通用 `.env.example` 只保留占位符，实际 `.env` 或 Secret 由操作者配置，不在 OpenSpec 实施中自动创建或覆盖。
+上述本地检查不验证密钥有效性或项目归属；只有真实实例请求及项目内查询能证明它们。若完整 Secret Key 未保存，应在目标项目重新创建一对 Public/Secret Key 并同时更新部署值，不根据 Public Key 或遮罩片段尝试重建。通用 `.env.example` 只保留占位符，实际 `.env` 或 Secret 由操作者配置，不在 OpenSpec 实施中自动创建或覆盖。
 
 初始化在 `.env` 和 logger 加载后、接流量前完成。env 生效遵循现有部署方式；不为前端添加环境变量或 API 配置返回值。
 
@@ -123,30 +123,30 @@ HTTP drain 结束后，以 `context.Background()` 派生独立 `LANGFUSE_FLUSH_T
 
 ## Risks / Trade-offs
 
-- [文本会离开应用所在区域并发往美国区] → 默认关闭内容；只传白名单元数据；由操作者显式选择正文捕获。
+- [文本会离开应用所在区域并发往配置的实例] → 默认关闭内容；只传白名单元数据；由操作者显式选择正文捕获。
 - [每轮复用 RelayInfo 引起串数据] → attempt 独立状态、结束时拷贝，回归覆盖失败后成功与全部失败。
 - [流已返回 200 但中途异常] → 联合流终止原因/错误判定，测试客户端断开与 usage 未到达。
-- [采样、队列丢弃使 Cloud 与请求总量不一致] → 文档解释观测用途；保留本地计费与日志作为业务依据，提供丢弃诊断。
-- [模型别名与不同供应商 usage 口径] → 原始/实际模型与来源分离，精确 fixture 验证缓存明细；Cloud 成本不作为账单。
+- [采样、队列丢弃使实例与请求总量不一致] → 文档解释观测用途；保留本地计费与日志作为业务依据，提供丢弃诊断。
+- [模型别名与不同供应商 usage 口径] → 原始/实际模型与来源分离，精确 fixture 验证缓存明细；Langfuse 成本不作为账单。
 - [供应商过多，不能首期复原全部正文] → 统一元数据先覆盖约定文本协议，正文仅支持已实现解析器，其余标记 unsupported。
-- [尚无可用 Secret Key] → 用内存/TLS fixture 验证协议；真实 Cloud 验收保持待执行，不把模拟成功写成云端成功。
+- [尚无可用 Secret Key] → 用内存/TLS fixture 验证协议；真实实例验收保持待执行，不把模拟成功写成验收成功。
 
 ## Migration Plan
 
 1. 实施后默认 `LANGFUSE_ENABLED=false` 发布；无需迁移数据库、渠道或前端。
-2. 在测试实例后端配置最近创建的同一对完整项目密钥、美国区地址、`development` 环境、100% 采样，内容保持关闭。Secret Key 仅在部署环境提供；缺失时先完成开发与离线测试，把 Cloud 联调单独保留待办。容器部署通过实际 env 注入，修改 `.env.example` 本身不会配置容器。
-3. 先通过现有 `/v1/chat/completions` 发起一次真实非流式请求，使用独立的 new-api token 和实例实际可用模型，保存响应的 `X-Oneapi-Request-Id`（与 `common.RequestIdKey` 一致）。等模型请求完成、batch 导出后，在指定项目按 request ID 查找根和 generation，核对模型、结果、可获得的 usage 与正文默认不上传。以 60 秒作为本项目人工验收观察窗口，不把它描述成 Langfuse Cloud 的可用性保证；找不到记录则保留失败状态并检查配置、筛选和诊断，不盲目重发模型调用。
+2. 在测试实例后端配置同一对完整项目密钥、目标实例地址（本次为自建 HTTPS origin）、`development` 环境、100% 采样，内容保持关闭。Secret Key 仅在部署环境提供；缺失时先完成开发与离线测试，把真实联调单独保留待办。容器部署通过实际 env 注入，修改 `.env.example` 本身不会配置容器。
+3. 先通过现有 `/v1/chat/completions` 发起一次真实非流式请求，使用独立的 new-api token 和实例实际可用模型，保存响应的 `X-Oneapi-Request-Id`（与 `common.RequestIdKey` 一致）。等模型请求完成、batch 导出后，在指定项目按 request ID 查找根和 generation，核对模型、结果、可获得的 usage 与正文默认不上传。以 60 秒作为本项目人工验收观察窗口，不把它描述成 Langfuse 实例的可用性保证；找不到记录则保留失败状态并检查配置、筛选和诊断，不盲目重发模型调用。
 4. 第一条 trace 验收通过后，再发起四种协议的流式/非流式测试；包括 Chat 转 Responses、一个可控的渠道重试和一个中断流案例，逐一核对 request ID 下的关联关系。
 5. 仅在需要看对话文本时开启正文捕获，用非敏感输入验证截断及多字节文本；不要使用生产密钥或私人数据作为测试 prompt。
-6. 生产按流量设置采样，观察业务响应、SSE、CPU/内存及 exporter 失败诊断；关闭 Cloud 或返回故障时验证业务不受其结果控制。
+6. 生产按流量设置采样，观察业务响应、SSE、CPU/内存及 exporter 失败诊断；关闭实例或返回故障时验证业务不受其结果控制。
 7. 回滚只需关闭开关并重启/滚动实例；不需回滚数据库。开关不支持首期热更新。
 
-专用部署配置示例（仅为实施完成后的使用方式；Public Key 使用用户本轮提供值，Secret Key 必须替换为与之配对的完整值；通用 `.env.example` 仍使用占位凭据）：
+专用部署配置示例（仅为实施完成后的使用方式；全部凭据使用占位符，真实值仅存在于部署环境；通用 `.env.example` 同样使用占位凭据）：
 
 ```dotenv
 LANGFUSE_ENABLED=true
-LANGFUSE_BASE_URL=https://us.cloud.langfuse.com
-LANGFUSE_PUBLIC_KEY=pk-lf-30306af3-2e67-4762-8868-5c316f076099
+LANGFUSE_BASE_URL=https://langfuse.example.com
+LANGFUSE_PUBLIC_KEY=pk-lf-REPLACE_WITH_YOUR_PUBLIC_KEY
 LANGFUSE_SECRET_KEY=sk-lf-REPLACE_WITH_FULL_SECRET_KEY
 LANGFUSE_ENVIRONMENT=development
 LANGFUSE_SAMPLE_RATE=1
