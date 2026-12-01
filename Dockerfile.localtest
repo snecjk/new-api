@@ -10,7 +10,9 @@ COPY ./VERSION /build/VERSION
 RUN DISABLE_ESLINT_PLUGIN='true' VITE_REACT_APP_VERSION=$(cat /build/VERSION) bun run build
 
 FROM golang:1.26.1-alpine AS builder2
-ARG GOPROXY=https://goproxy.cn,direct
+# 使用管道回退：任一代理网络失败时继续尝试下一个。
+# proxy.golang.org 优先，适配 Docker 出网仅放行境外站点的环境；goproxy.cn 作为国内回退。
+ARG GOPROXY=https://proxy.golang.org|https://goproxy.cn|direct
 ENV GO111MODULE=on CGO_ENABLED=0 GOWORK=off GOPROXY=${GOPROXY}
 
 ARG TARGETOS
