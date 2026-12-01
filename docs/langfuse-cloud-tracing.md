@@ -72,6 +72,8 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 - `langfuse.observation.metadata.protocol` = 协议格式（openai/claude/gemini/openai_responses 等）
 - `langfuse.observation.metadata.is_stream` = 是否流式
 
+请求解析成功后立即把可识别文本写入根 span；即使随后被配额/RPM/渠道拒绝，根仍保留输入。请求以错误结束时，根也使用最后一次 attempt 的快照完成，不因错误分支丢失正文。
+
 ### 4.2 子 generation
 
 每次实际上游模型调用创建一个子 observation（`type=generation`，名称 `generate-response`），重试序号从 0 开始递增。所有尝试共享同一 trace ID，根下的子 generation 为兄弟关系：
@@ -118,11 +120,12 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 - 跳过媒体字节、base64、签名 URL、工具参数、思考内容、任意 metadata。
 - 转发给客户端的输出保持完整，不为捕获累积无限流缓冲。
 - 未支持的 opaque 内容标记 `capture_status=unsupported`，仍输出允许的元数据。
+- 工具调用参数、思考/推理内容和媒体不上传；此类输出标记 `capture_status=partial` 与 `metadata.output_skipped_reason=tool_call|reasoning`，避免把空 output 误认为采集成功。
 - 输入取自验证后的客户端请求；输出取自主要 OpenAI/Responses/Claude/Gemini 解析器，不复原其他供应商的私有结构。Responses Input 仅对已知消息/文本块做常量空间扫描与有界解码；compact 的 opaque 内容不上传。文本上限同时约束 UTF-8 字节和 JSON 转义后的属性值。
 
 百万 token 长上下文可配置输入、输出各 32 MiB（LANGFUSE_MAX_CONTENT_BYTES=33554432），通用默认仍为 8192。该预算按 UTF-8 和 JSON 转义后的字节计算，token 与字节的换算随分词器和文本变化，并非 32 MiB 固定等于 1M token。使用真实分词器确认的百万 token 文本做完整性验收；超过字节预算仍安全截断。配置仅影响新请求，不回填历史记录。大正文建议导出及退出 flush 超时均为 30 秒。
 
-正文上限超过 1 MiB 时通过 gzip 导出，每批一个 observation；队列按输入/输出预算缩小，在 32 MiB 配置下最多接纳两个未完成导出的 span（包含正在导出的 span），避免仍排队数十条大正文。高并发或 endpoint 故障时仍可能非阻塞丢弃 telemetry；这不会改变模型上下文、客户端响应或计费。
+正文上限超过 1 MiB 时通过 gzip 导出；导出队列按 span 数与排队字节双重上限控制，普通请求不会因为正文预算大而退化成每批一个 span。一次请求的根与子都能排队；更高并发或 endpoint 故障时仍可能非阻塞丢弃 telemetry，这不会改变模型上下文、客户端响应或计费。
 
 Langfuse 服务端可能把超大正文自动转存为文本 media，API 的 input/output 则返回 `@@@langfuseMedia:...|source=field_size_limit@@@` 引用。这不是应用的截断标记。核对完整性时须通过 `/api/public/media/{mediaId}` 获取下载地址，再下载原文检查字节长度与哈希；不要把引用字符串的长度当成原文长度，也不要公开有时效的签名下载地址。
 
@@ -131,7 +134,7 @@ Langfuse 服务端可能把超大正文自动转存为文本 media，API 的 inp
 ## 7. 故障隔离与资源上限
 
 - 后台 exporter 使用独立 HTTP transport，**不复用**携带上游密钥的 relay HTTP client，强制 TLS 1.2+ 正常证书验证。
-- 通常队列 512 spans、批次 64、间隔 1 秒；正文开启且预算大于 64 KiB 时每批 1 span、队列至多 32。预算超过 1 MiB 后使用 gzip，队列容量为 max(2, floor(64 MiB / (2 × 正文预算)))；32 MiB 配置对应 2 spans，容量包含导出中的 span。队列满**非阻塞丢弃**，丢弃计数可通过诊断读取。
+- 通常队列 512 spans、批次 64、间隔 1 秒；排队字节上限基线 64 MiB，开启正文捕获时按 4 × 正文预算 + 8 MiB 放宽（32 MiB 预算约 136 MiB），保证一次请求的根与子都能排队。预算超过 1 MiB 时使用 gzip。队列满**非阻塞丢弃**，丢弃计数可通过诊断读取。
 - Langfuse 返回 401/403 不重试，429/可重试 5xx 按 SDK 限时退避。
 - 错误 hook 限频打印受控分类（authentication_failed/rate_limited/server_error/transport_failed），**不记录可能含 URL/header/payload 的原始 exporter error**。`Exporter.DropCount()` 与 `FailureCount()` 分别提供丢弃与导出失败计数。
 - 禁止每次请求另开 goroutine 执行同步 HTTP 上报。

@@ -135,10 +135,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			rootSpan.End(observability.OutcomeError, errors.New("panic"))
 			panic(p)
 		}
-		if newAPIError != nil {
+		if relayInfo != nil && relayInfo.TraceAttempt != nil {
+			if newAPIError != nil {
+				relayInfo.TraceAttempt.EndRootWithOutcome(rootSpan, observability.OutcomeError, newAPIError)
+			} else {
+				relayInfo.TraceAttempt.EndRoot(rootSpan)
+			}
+		} else if newAPIError != nil {
 			rootSpan.End(observability.OutcomeError, newAPIError)
-		} else if relayInfo != nil && relayInfo.TraceAttempt != nil {
-			relayInfo.TraceAttempt.EndRoot(rootSpan)
 		} else {
 			rootSpan.End(observability.OutcomeOk, nil)
 		}
@@ -154,6 +158,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		return
 	}
+	// Record request text before any upstream attempt so quota/RPM/channel
+	// rejections still carry input on the root observation.
+	rootSpan.CaptureRequest(request)
 
 	relayInfo, err = relaycommon.GenRelayInfo(c, relayFormat, request, ws)
 	if err != nil {

@@ -135,20 +135,23 @@ func TestOTLPOneMiBInputOutput(t *testing.T) {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	require.NoError(t, exp.Shutdown(shutdown))
-	require.Len(t, requests, 2, "large observations must export separately")
-	for range 2 {
+	close(requests)
+	exported := 0
+	for body := range requests {
 		var payload collector.ExportTraceServiceRequest
-		require.NoError(t, proto.Unmarshal(<-requests, &payload))
+		require.NoError(t, proto.Unmarshal(body, &payload))
 		require.Len(t, payload.ResourceSpans, 1)
-		spans := payload.ResourceSpans[0].ScopeSpans[0].Spans
-		require.Len(t, spans, 1)
-		values := map[string]string{}
-		for _, attr := range spans[0].Attributes {
-			values[attr.Key] = attr.Value.GetStringValue()
+		for _, span := range payload.ResourceSpans[0].ScopeSpans[0].Spans {
+			exported++
+			values := map[string]string{}
+			for _, attr := range span.Attributes {
+				values[attr.Key] = attr.Value.GetStringValue()
+			}
+			assert.Equal(t, input, values[AttrInput])
+			assert.Equal(t, output, values[AttrOutput])
 		}
-		assert.Equal(t, input, values[AttrInput])
-		assert.Equal(t, output, values[AttrOutput])
 	}
+	assert.Equal(t, 2, exported, "both observations must export")
 }
 
 func TestOTLPMillionTokenInput(t *testing.T) {
@@ -196,64 +199,49 @@ func TestOTLPMillionTokenInput(t *testing.T) {
 	require.NoError(t, exp.Shutdown(shutdown))
 	require.Zero(t, exp.FailureCount())
 	require.Zero(t, exp.DropCount())
-	require.Len(t, requests, 2)
-	for range 2 {
+	close(requests)
+	exported := 0
+	for body := range requests {
 		var payload collector.ExportTraceServiceRequest
-		require.NoError(t, proto.Unmarshal(<-requests, &payload))
+		require.NoError(t, proto.Unmarshal(body, &payload))
 		require.Len(t, payload.ResourceSpans, 1)
-		spans := payload.ResourceSpans[0].ScopeSpans[0].Spans
-		require.Len(t, spans, 1)
-		values := map[string]string{}
-		for _, attr := range spans[0].Attributes {
-			values[attr.Key] = attr.Value.GetStringValue()
+		for _, span := range payload.ResourceSpans[0].ScopeSpans[0].Spans {
+			exported++
+			values := map[string]string{}
+			for _, attr := range span.Attributes {
+				values[attr.Key] = attr.Value.GetStringValue()
+			}
+			assert.True(t, values[AttrInput] == input+"\n", "million-token input changed")
+			assert.True(t, values[AttrOutput] == output, "large output changed")
+			assert.Empty(t, values[AttrMetadata+".input_truncated"])
+			assert.Empty(t, values[AttrMetadata+".output_truncated"])
 		}
-		assert.True(t, values[AttrInput] == input+"\n", "million-token input changed")
-		assert.True(t, values[AttrOutput] == output, "large output changed")
-		assert.Empty(t, values[AttrMetadata+".input_truncated"])
-		assert.Empty(t, values[AttrMetadata+".output_truncated"])
 	}
+	assert.Equal(t, 2, exported, "both observations must export")
 }
 
-func TestLargeCaptureQueueDropsWithoutBlocking(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		limit, capacity int
-	}{
-		{"one_mib", 1 << 20, 32},
-		{"million_tokens", 32 << 20, 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := validConfig()
-			cfg.CaptureContent = true
-			cfg.MaxContentBytes = tc.limit
-			entered, release := make(chan struct{}), make(chan struct{})
-			var first atomic.Bool
-			client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-				if first.CompareAndSwap(false, true) {
-					close(entered)
-				}
-				<-release
-				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
-			})}
-			exp, err := newExporter(cfg, client)
-			require.NoError(t, err)
-			_, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{})
-			root.End(OutcomeOk, nil)
-			select {
-			case <-entered:
-			case <-time.After(time.Second):
-				close(release)
-				t.Fatal("export did not start")
-			}
-			for range tc.capacity {
-				_, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{})
-				root.End(OutcomeOk, nil)
-			}
-			assert.EqualValues(t, 1, exp.DropCount())
-			close(release)
-			require.NoError(t, exp.Shutdown(context.Background()))
-		})
+func TestQueueAdmissionByteBudget(t *testing.T) {
+	sink := &blockedExporter{entered: make(chan struct{}), release: make(chan struct{})}
+	p := &boundedProcessor{maxPending: 512, maxPendingBytes: 1500}
+	p.next = sdktrace.NewBatchSpanProcessor(&diagnosticExporter{SpanExporter: sink, processor: p}, sdktrace.WithMaxQueueSize(512), sdktrace.WithMaxExportBatchSize(1))
+	span := tracetest.SpanStub{SpanContext: trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{1}, TraceFlags: trace.FlagsSampled}), Attributes: []attribute.KeyValue{attribute.String("test", strings.Repeat("x", 600))}}.Snapshot()
+	p.OnEnd(span)
+	select {
+	case <-sink.entered:
+	case <-time.After(time.Second):
+		t.Fatal("export did not start")
 	}
+	p.OnEnd(span)
+	p.OnEnd(span)
+	assert.EqualValues(t, 1, p.dropped.Load(), "byte budget must reject the third span")
+	assert.EqualValues(t, 2, p.pending.Load())
+	assert.EqualValues(t, 1352, p.pendingBytes.Load())
+	close(sink.release)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	require.NoError(t, p.Shutdown(ctx))
+	assert.Zero(t, p.pending.Load())
+	assert.Zero(t, p.pendingBytes.Load())
 }
 
 func TestOTLPFailuresBoundedAndSanitized(t *testing.T) {

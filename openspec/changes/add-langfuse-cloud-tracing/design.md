@@ -75,7 +75,7 @@ relay-request                      [type=span，根]
 └── generate-response              [type=generation，retry_index=1，成功]
 ```
 
-`Relay` 内先按支持的协议/操作判断是否启用，再创建根 span，注册覆盖所有早退的结束逻辑。根生命周期包含进入该函数后的验证、预扣费和重试。根结束处读取最终业务错误及流状态，不抛观测错误；若发生 panic，完成失败记录后维持原 panic/recovery 行为。入口前的鉴权和分发拒绝不纳入首期契约。
+`Relay` 内先按支持的协议/操作判断是否启用，再创建根 span，注册覆盖所有早退的结束逻辑。根生命周期包含进入该函数后的验证、预扣费和重试。请求解析成功后即把输入文本写入根 span；即使随后被配额/RPM/渠道拒绝也不丢输入。根结束处读取最终业务错误及流状态，错误时仍用最后一次 attempt 的快照完成根，不抛观测错误；若发生 panic，完成失败记录后维持原 panic/recovery 行为。入口前的鉴权和分发拒绝不纳入首期契约。
 
 每轮建立新的 attempt 状态；在 helper 中参数转换成功、真正调用 `adaptor.DoRequest` 前开始 generation，持续到该调用的响应/SSE 处理结束。覆盖 `compatible_handler.go`、`responses_handler.go`、`claude_handler.go`、`gemini_handler.go` 的文本分支和 Chat 转 Responses 独立调用处；转换前失败不伪造 generation。统一记录函数不拥有模型重试逻辑。
 
@@ -93,7 +93,7 @@ relay-request                      [type=span，根]
 | 模型 | generation 设置 `langfuse.observation.model.name` 为实际发送上游的模型；原始/上游模型、协议转换链另存显式 metadata |
 | 渠道/重试 | `langfuse.observation.metadata.channel_id`、`retry_index`、受控 provider/channel 类型；不含原始 URL、渠道密钥或名称自由文本 |
 | Token | `langfuse.observation.usage_details` 为 JSON 字符串；明确的输入/输出总量与可获得的 cache/reasoning 明细；另存 `usage_source` 和 `usage_semantic` |
-| 输入/输出 | 仅 opt-in 后写 `langfuse.observation.input/output`；根记录请求文本/最终返回文本，子记录对应调用可识别的文本 |
+| 输入/输出 | 仅 opt-in 后写 `langfuse.observation.input/output`；根记录请求文本/最终返回文本，子记录对应调用可识别的文本；工具调用/推理/媒体不采集，改记 `metadata.output_skipped_reason` 与 `capture_status=partial` |
 | 流信息 | `first_response_ms`、`stream_end_reason`、受控错误码/分类、耗时；有可靠时间再写 `langfuse.observation.completion_start_time` |
 | 结果 | 设置 OTEL status 和对应 Langfuse level/status message；status message 只含受控分类，不放上游原始错误 |
 
@@ -115,7 +115,7 @@ SSE 只向固定上限的字节缓冲追加允许文本；达到上限后停止�
 
 ### 7. 资源与故障隔离
 
-batch processor 默认队列 512 spans、批次 64、间隔 1 秒；显式开启正文且上限大于 64 KiB 时使用 32 spans 队列、单 span 批次，避免扩大正文上限时同时放大批次体积和排队内存。预算超过 1 MiB 后使用 gzip，并把队列缩小为 max(2, floor(64 MiB / (2 × 正文预算)))；32 MiB 时容量为 2（包含正在导出的 span），至少容纳一次请求的根和子。队列满非阻塞丢弃。另对 span 设置属性数/值长度硬上限（例如 64 个属性，单个值上限结合编码后正文预算），防止只有队列数量受限而单 span 无界。正文 raw 字节限制和 JSON 转义膨胀后的最终 attribute 限制都必须覆盖，截断标记不能丢失。
+batch processor 默认队列 512 spans、批次 64、间隔 1 秒；队列准入同时受 span 数与排队字节上限约束，基线 64 MiB，开启正文捕获时按 4 × 正文预算 + 8 MiB 放宽（32 MiB 预算约 136 MiB），以保证一次请求的根与子都能排队。预算超过 1 MiB 后使用 gzip；导出批次最多 64 spans，实际批次字节由排队字节上限约束，不再退化为每批一个 span。队列满非阻塞丢弃。另对 span 设置属性数/值长度硬上限（例如 64 个属性，单个值上限结合编码后正文预算），防止单 span 无界。正文 raw 字节限制和 JSON 转义膨胀后的最终 attribute 限制都必须覆盖，截断标记不能丢失。
 
 后台 exporter 使用独立 HTTP transport；不复用携带上游密钥的 relay client 或依赖模型重试设置。错误 hook 只打印本地受控原因和状态码，不能直接记录可能含 URL/header/payload 的原始 exporter error。对连续失败限频诊断；使用带丢弃计数的 processor/exporter 观测或 SDK 相应接口暴露队列满丢弃，禁止每次请求另开 goroutine 执行同步 HTTP 上报。
 

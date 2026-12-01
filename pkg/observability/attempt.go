@@ -3,6 +3,7 @@ package observability
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ type Attempt struct {
 	first                                       time.Time
 	input, output                               *TextCapture
 	observed, completed, protocolError, skipped bool
+	toolCalls, reasoning                        bool
 	reportedUsage                               bool
 	ended                                       bool
 	outcome, reason                             string
@@ -40,9 +42,20 @@ func BeginAttempt(ctx context.Context, tracer trace.Tracer, start GenSpanStart, 
 	a := &Attempt{gen: gen, root: root, started: time.Now(), start: start}
 	gen.SetAttribute(AttrMetadata+"."+MetaUsageSource, "missing")
 	if root.start.CaptureContent {
-		a.input = NewTextCapture(true, root.start.MaxContentBytes)
+		// Share the root's request capture across retries: the prompt can be tens
+		// of MiB, and every attempt would otherwise hold its own copy.
+		if root.input != nil {
+			a.input = root.input
+			a.skipped = root.inputSkipped
+			if a.input.Text() == "" {
+				a.captureRequest(request)
+				root.inputSkipped = a.skipped
+			}
+		} else {
+			a.input = NewTextCapture(true, root.start.MaxContentBytes)
+			a.captureRequest(request)
+		}
 		a.output = NewTextCapture(true, root.start.MaxContentBytes)
-		a.captureRequest(request)
 	}
 	return a
 }
@@ -147,6 +160,9 @@ func (a *Attempt) End(stream bool, reason string, softErrors bool, err error) {
 			a.gen.SetAttribute(AttrMetadata+".output_truncated", "true")
 		}
 	}
+	if reason := a.outputSkipReason(); reason != "" {
+		a.gen.SetAttribute(AttrMetadata+"."+MetaOutputSkipped, reason)
+	}
 	a.gen.End(a.outcome, err)
 }
 
@@ -158,6 +174,16 @@ func (a *Attempt) firstResponseMs() int64 {
 }
 
 func (a *Attempt) EndRoot(root *RootSpan) {
+	a.endRoot(root, a.outcome, a.endErr)
+}
+
+// EndRootWithOutcome lets the controller record a request-level failure even
+// when the last attempt itself succeeded, without losing captured input/output.
+func (a *Attempt) EndRootWithOutcome(root *RootSpan, outcome string, err error) {
+	a.endRoot(root, outcome, err)
+}
+
+func (a *Attempt) endRoot(root *RootSpan, outcome string, err error) {
 	if root == nil {
 		return
 	}
@@ -175,7 +201,21 @@ func (a *Attempt) EndRoot(root *RootSpan) {
 			root.SetAttribute(AttrMetadata+".output_truncated", "true")
 		}
 	}
-	root.End(a.outcome, a.endErr)
+	if reason := a.outputSkipReason(); reason != "" {
+		root.SetAttribute(AttrMetadata+"."+MetaOutputSkipped, reason)
+	}
+	root.End(outcome, err)
+}
+
+func (a *Attempt) outputSkipReason() string {
+	reasons := make([]string, 0, 2)
+	if a.toolCalls {
+		reasons = append(reasons, "tool_call")
+	}
+	if a.reasoning {
+		reasons = append(reasons, "reasoning")
+	}
+	return strings.Join(reasons, ",")
 }
 
 func (a *Attempt) SetStreaming(stream bool) {

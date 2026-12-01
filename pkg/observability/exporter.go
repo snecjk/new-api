@@ -86,18 +86,21 @@ func newExporter(cfg Config, client *http.Client) (*Exporter, error) {
 	if err != nil {
 		return e, err
 	}
+	// Admission is bounded by both span count and queued bytes, so a large text
+	// budget does not collapse the queue to one span per export. Two spans of a
+	// request can each carry input and output, hence 4x the per-field budget.
 	queueSize, batchSize := 512, 64
 	compression := otlptracehttp.NoCompression
-	if cfg.CaptureContent && cfg.MaxContentBytes > 64<<10 {
-		// Large input/output attributes need smaller batches and fewer queued spans.
-		queueSize, batchSize = 32, 1
+	maxQueued := defaultMaxQueuedBytes
+	if cfg.CaptureContent {
+		if needed := 4*int64(cfg.MaxContentBytes) + (8 << 20); needed > maxQueued {
+			maxQueued = needed
+		}
 		if cfg.MaxContentBytes > 1<<20 {
-			// Keep roughly 64 MiB of queued content, but admit both spans of a request.
-			queueSize = max(2, (64<<20)/(2*cfg.MaxContentBytes))
 			compression = otlptracehttp.GzipCompression
 		}
 	}
-	p := &boundedProcessor{maxPending: int64(queueSize)}
+	p := &boundedProcessor{maxPending: int64(queueSize), maxPendingBytes: maxQueued}
 	// Enforce the same redirect boundary for injected TLS test clients.
 	clientCopy := *client
 	clientCopy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -160,15 +163,20 @@ func (e *Exporter) Tracer(name string) trace.Tracer {
 
 // Admission counts exporting and queued spans together. Accepted spans cannot
 // overflow the SDK queue; excess work is dropped synchronously without blocking.
+const defaultMaxQueuedBytes int64 = 64 << 20
+
 type boundedProcessor struct {
-	next           sdktrace.SpanProcessor
-	maxPending     int64
-	pending        atomic.Int64
-	dropped        atomic.Int64
-	failed         atomic.Int64
-	failureClass   atomic.Value
-	stopped        atomic.Bool
-	lastDiagnostic atomic.Int64
+	next            sdktrace.SpanProcessor
+	maxPending      int64
+	maxPendingBytes int64
+	mu              sync.Mutex
+	pending         atomic.Int64
+	pendingBytes    atomic.Int64
+	dropped         atomic.Int64
+	failed          atomic.Int64
+	failureClass    atomic.Value
+	stopped         atomic.Bool
+	lastDiagnostic  atomic.Int64
 }
 
 func (p *boundedProcessor) OnStart(ctx context.Context, s sdktrace.ReadWriteSpan) {
@@ -178,17 +186,19 @@ func (p *boundedProcessor) OnEnd(s sdktrace.ReadOnlySpan) {
 	if !s.SpanContext().IsSampled() || p.stopped.Load() {
 		return
 	}
-	for {
-		n := p.pending.Load()
-		if n >= p.maxPending {
-			p.dropped.Add(1)
-			p.diagnose("queue_full")
-			return
-		}
-		if p.pending.CompareAndSwap(n, n+1) {
-			break
-		}
+	size := spanSize(s)
+	p.mu.Lock()
+	if p.stopped.Load() ||
+		(p.maxPending > 0 && p.pending.Load() >= p.maxPending) ||
+		(p.maxPendingBytes > 0 && p.pendingBytes.Load()+size > p.maxPendingBytes) {
+		p.mu.Unlock()
+		p.dropped.Add(1)
+		p.diagnose("queue_full")
+		return
 	}
+	p.pending.Add(1)
+	p.pendingBytes.Add(size)
+	p.mu.Unlock()
 	p.next.OnEnd(s)
 }
 func (p *boundedProcessor) Shutdown(ctx context.Context) error {
@@ -204,13 +214,45 @@ func (p *boundedProcessor) diagnose(category string) {
 	}
 }
 
+// spanSize estimates the queued memory of one span from its attributes. It is
+// deliberately approximate: string values dominate and unknown kinds use a fixed
+// overhead, which keeps admission cheap while bounding large text captures.
+func spanSize(s sdktrace.ReadOnlySpan) int64 {
+	size := int64(64)
+	for _, kv := range s.Attributes() {
+		size += int64(len(kv.Key)) + 8
+		switch kv.Value.Type() {
+		case attribute.STRING:
+			size += int64(len(kv.Value.AsString()))
+		case attribute.STRINGSLICE:
+			for _, value := range kv.Value.AsStringSlice() {
+				size += int64(len(value))
+			}
+		default:
+			size += 32
+		}
+	}
+	return size
+}
+
 type diagnosticExporter struct {
 	sdktrace.SpanExporter
 	processor *boundedProcessor
 }
 
 func (e *diagnosticExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
-	defer e.processor.pending.Add(-int64(len(spans)))
+	var releasedBytes int64
+	for _, span := range spans {
+		releasedBytes += spanSize(span)
+	}
+	// Release admission only after the export attempt returns, so in-flight
+	// spans keep counting against the bounded queue.
+	defer func() {
+		e.processor.mu.Lock()
+		e.processor.pending.Add(-int64(len(spans)))
+		e.processor.pendingBytes.Add(-releasedBytes)
+		e.processor.mu.Unlock()
+	}()
 	if err := e.SpanExporter.ExportSpans(ctx, spans); err != nil {
 		e.processor.failed.Add(int64(len(spans)))
 		// Raw SDK errors may contain the endpoint or remote response body.

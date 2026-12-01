@@ -62,7 +62,12 @@
 #### Scenario: Validation or quota rejection
 - **WHEN** 进入 relay 后的验证、渠道选择或预扣费拒绝导致未发起上游调用
 - **THEN** 根 observation 记录受限错误分类，且不存在虚构的上游 generation
+- **AND** 显式开启正文捕获时，根 observation 记录已解析请求的输入文本
 - **AND** 不要求覆盖在 relay 入口之前就被认证或限流中间件拒绝的请求
+
+#### Scenario: Request fails after an attempt
+- **WHEN** 上游调用已经发起，但请求最终以错误结束
+- **THEN** 根 observation 保留最后一次 attempt 已捕获的输入/输出正文及错误结果，不因错误分支丢失内容
 
 ### Requirement: Cloud ingestion compatibility
 系统 SHALL 使用 Langfuse 支持的 OTLP/HTTP traces 接口，按项目密钥进行 Basic Auth 并发送 `x-langfuse-ingestion-version: 4`。每个 observation SHALL 在结束并补齐最终属性后仅导出一次，不得用重复上传同一 span 更新内容。
@@ -121,19 +126,24 @@
 #### Scenario: One MiB content capture
 - **WHEN** 操作者显式配置 LANGFUSE_MAX_CONTENT_BYTES=1048576 并启用正文捕获
 - **THEN** 输入和输出各自支持最多 1 MiB 的 UTF-8/JSON 转义后字节预算，超出仍安全截断
-- **AND** 默认值保持 8192；更大的正文使用缩小的有界队列和单 observation 导出批次
+- **AND** 默认值保持 8192；导出队列按 span 数与排队字节双重上限控制，大正文仍按批导出
 - **AND** 该上限表示字节而非模型 token 数，配置调整不回填历史记录
 
 #### Scenario: Million-token context capture
 - **WHEN** 操作者显式配置 33554432 字节正文预算并启用正文捕获
 - **THEN** 输入和输出各支持 32 MiB 预算，实际 tokenizer 确认的百万 token 用例在预算内完整导出且无截断标记
-- **AND** 大正文使用 gzip、单 observation 批次及随正文预算缩小的有界队列，队列满时仍不阻塞模型代理
+- **AND** 大正文使用 gzip 与按 span 数/排队字节双重上限的有界队列（至少容纳一次请求的根与子），队列满时仍不阻塞模型代理
 - **AND** 不修改模型上下文限制或计费，不把所有 tokenizer 的 token 数与字节数当成固定换算
 
 #### Scenario: Oversized text output
 - **WHEN** 显式开启捕获且模型输出超过配置的字节上限
 - **THEN** 仅保留有界、有效 UTF-8 的文本并设置截断标记
 - **AND** 转发给客户端的输出保持完整，不为捕获累积无限流缓冲
+
+#### Scenario: Output excluded by design
+- **WHEN** 模型输出仅包含工具调用、推理内容或非文本媒体
+- **THEN** 不上传工具参数、推理正文或媒体，generation 记录受控的 `output_skipped_reason` 并标记 `capture_status=partial`
+- **AND** 不把空 output 误报为正文采集成功
 
 #### Scenario: Unsupported or multimodal payload
 - **WHEN** 输入或输出包含二进制、base64、签名 URL 或未支持的原始结构

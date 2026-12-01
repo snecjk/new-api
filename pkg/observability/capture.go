@@ -7,11 +7,11 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 )
 
-// captureText walks only known text blocks. It never descends into tool arguments,
+// appendText walks only known text blocks. It never descends into tool arguments,
 // URLs, reasoning, metadata or arbitrary nested objects.
-func (a *Attempt) captureText(dst *TextCapture, content any) {
+func appendText(dst *TextCapture, content any) (skipped bool) {
 	if dst == nil {
-		return
+		return false
 	}
 	switch v := content.(type) {
 	case string:
@@ -24,7 +24,7 @@ func (a *Attempt) captureText(dst *TextCapture, content any) {
 		for _, item := range v {
 			block, ok := item.(map[string]any)
 			if !ok {
-				a.skipped = true
+				skipped = true
 				continue
 			}
 			kind, _ := block["type"].(string)
@@ -33,7 +33,7 @@ func (a *Attempt) captureText(dst *TextCapture, content any) {
 					dst.Append(text)
 				}
 			} else {
-				a.skipped = true
+				skipped = true
 			}
 		}
 	case []dto.MediaContent:
@@ -41,7 +41,7 @@ func (a *Attempt) captureText(dst *TextCapture, content any) {
 			if block.Type == dto.ContentTypeText {
 				dst.Append(block.Text)
 			} else {
-				a.skipped = true
+				skipped = true
 			}
 		}
 	case []dto.ClaudeMediaMessage:
@@ -49,66 +49,131 @@ func (a *Attempt) captureText(dst *TextCapture, content any) {
 			if block.Type == dto.ContentTypeText {
 				dst.Append(block.GetText())
 			} else {
-				a.skipped = true
+				skipped = true
 			}
 		}
 	case nil:
 	default:
+		skipped = true
+	}
+	return skipped
+}
+
+// appendRequest captures accepted client request text into dst. Unsupported roles
+// and content kinds are skipped and reflected in capture_status.
+func appendRequest(dst *TextCapture, request any) (skipped bool) {
+	switch r := request.(type) {
+	case *dto.GeneralOpenAIRequest:
+		for _, m := range r.Messages {
+			if m.Role == "user" || m.Role == "system" || m.Role == "developer" || m.Role == "assistant" {
+				if appendText(dst, m.Content) {
+					skipped = true
+				}
+				dst.Append("\n")
+			} else {
+				skipped = true
+			}
+		}
+	case *dto.ClaudeRequest:
+		if appendText(dst, r.System) {
+			skipped = true
+		}
+		for _, m := range r.Messages {
+			if m.Role == "user" || m.Role == "assistant" {
+				if appendText(dst, m.Content) {
+					skipped = true
+				}
+				dst.Append("\n")
+			} else {
+				skipped = true
+			}
+		}
+	case *dto.GeminiChatRequest:
+		if r.SystemInstructions != nil {
+			if s, _, _ := appendGeminiParts(dst, r.SystemInstructions.Parts); s {
+				skipped = true
+			}
+		}
+		for _, m := range r.Contents {
+			if s, _, _ := appendGeminiParts(dst, m.Parts); s {
+				skipped = true
+			}
+		}
+	case *dto.OpenAIResponsesCompactionRequest:
+		dst.appendJSONText(r.Instructions)
+		if appendResponsesInputRaw(dst, r.Input) {
+			skipped = true
+		}
+	case *dto.OpenAIResponsesRequest:
+		dst.appendJSONText(r.Instructions)
+		if appendResponsesInputRaw(dst, r.Input) {
+			skipped = true
+		}
+	default:
+		skipped = true
+	}
+	return skipped
+}
+
+func appendGeminiParts(dst *TextCapture, parts []dto.GeminiPart) (skipped, tool, reasoning bool) {
+	if dst == nil {
+		return
+	}
+	for _, part := range parts {
+		switch {
+		case part.Thought:
+			reasoning = true
+			skipped = true
+		case part.FunctionCall != nil || part.FunctionResponse != nil:
+			tool = true
+			skipped = true
+		case part.InlineData != nil || part.FileData != nil || part.ExecutableCode != nil || part.CodeExecutionResult != nil:
+			skipped = true
+		default:
+			dst.Append(part.Text)
+		}
+	}
+	return
+}
+
+func (a *Attempt) captureText(dst *TextCapture, content any) {
+	if appendText(dst, content) {
 		a.skipped = true
 	}
 }
 
 func (a *Attempt) captureRequest(request any) {
-	switch r := request.(type) {
-	case *dto.GeneralOpenAIRequest:
-		for _, m := range r.Messages {
-			if m.Role == "user" || m.Role == "system" || m.Role == "developer" || m.Role == "assistant" {
-				a.captureText(a.input, m.Content)
-				a.input.Append("\n")
-			} else {
-				a.skipped = true
-			}
-		}
-	case *dto.ClaudeRequest:
-		a.captureText(a.input, r.System)
-		for _, m := range r.Messages {
-			if m.Role == "user" || m.Role == "assistant" {
-				a.captureText(a.input, m.Content)
-				a.input.Append("\n")
-			} else {
-				a.skipped = true
-			}
-		}
-	case *dto.GeminiChatRequest:
-		if r.SystemInstructions != nil {
-			a.captureGeminiParts(a.input, r.SystemInstructions.Parts)
-		}
-		for _, m := range r.Contents {
-			a.captureGeminiParts(a.input, m.Parts)
-		}
-	case *dto.OpenAIResponsesCompactionRequest:
-		a.input.appendJSONText(r.Instructions)
-		a.captureResponsesInput(r.Input)
-	case *dto.OpenAIResponsesRequest:
-		a.input.appendJSONText(r.Instructions)
-		a.captureResponsesInput(r.Input)
-
-	default:
+	if appendRequest(a.input, request) {
 		a.skipped = true
 	}
 }
 
 func (a *Attempt) captureGeminiParts(dst *TextCapture, parts []dto.GeminiPart) {
-	if dst == nil {
+	skipped, tool, reasoning := appendGeminiParts(dst, parts)
+	a.skipped = a.skipped || skipped
+	a.toolCalls = a.toolCalls || tool
+	a.reasoning = a.reasoning || reasoning
+}
+
+// CaptureRequest records request text on the root as soon as the request has been
+// parsed, so requests rejected before an upstream attempt still carry input.
+func (r *RootSpan) CaptureRequest(request any) {
+	if r == nil || r.input == nil {
 		return
 	}
-	for _, part := range parts {
-		if !part.Thought && part.InlineData == nil && part.FileData == nil && part.FunctionCall == nil && part.FunctionResponse == nil && part.ExecutableCode == nil && part.CodeExecutionResult == nil {
-			dst.Append(part.Text)
-		} else {
-			a.skipped = true
-		}
+	if appendRequest(r.input, request) {
+		r.inputSkipped = true
 	}
+}
+
+func markResponsesOutputSkip(a *Attempt, itemType string) {
+	switch itemType {
+	case "function_call", "custom_tool_call", "computer_call", "local_shell_call", "mcp_call", "file_search_call", "web_search_call":
+		a.toolCalls = true
+	case "reasoning":
+		a.reasoning = true
+	}
+	a.skipped = true
 }
 
 // ObserveResponse is fed parsed objects before any response conversion. Protocol
@@ -151,6 +216,14 @@ func (a *Attempt) ObserveResponse(response any) {
 		a.reportedOutput = r.Usage.CompletionTokens
 		for _, c := range r.Choices {
 			a.captureText(a.output, c.Message.Content)
+			if len(c.Message.ToolCalls) > 0 && string(c.Message.ToolCalls) != "null" {
+				a.toolCalls = true
+				a.skipped = true
+			}
+			if c.Message.GetReasoningContent() != "" {
+				a.reasoning = true
+				a.skipped = true
+			}
 		}
 		a.completed = true
 	case *dto.ChatCompletionsStreamResponse:
@@ -161,6 +234,14 @@ func (a *Attempt) ObserveResponse(response any) {
 		}
 		for _, c := range r.Choices {
 			a.captureText(a.output, c.Delta.Content)
+			if len(c.Delta.ToolCalls) > 0 {
+				a.toolCalls = true
+				a.skipped = true
+			}
+			if c.Delta.GetReasoningContent() != "" {
+				a.reasoning = true
+				a.skipped = true
+			}
 			if c.FinishReason != nil && *c.FinishReason != "" {
 				a.completed = true
 			}
@@ -173,13 +254,16 @@ func (a *Attempt) ObserveResponse(response any) {
 		}
 		for _, item := range r.Output {
 			if item.Type != "message" {
-				a.skipped = true
+				markResponsesOutputSkip(a, item.Type)
 				continue
 			}
 			for _, c := range item.Content {
 				if c.Type == "output_text" {
 					a.output.Append(c.Text)
 				} else {
+					if c.Type == "reasoning_text" {
+						a.reasoning = true
+					}
 					a.skipped = true
 				}
 			}
@@ -197,6 +281,10 @@ func (a *Attempt) ObserveResponse(response any) {
 		switch r.Type {
 		case "response.output_text.delta":
 			a.output.Append(r.Delta)
+		case "response.function_call_arguments.delta", "response.custom_tool_call_input.delta", "response.mcp_call_arguments.delta":
+			a.toolCalls = true
+		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
+			a.reasoning = true
 		case "response.completed", "response.done":
 			a.completed = true
 			if r.Response != nil {
@@ -230,19 +318,40 @@ func (a *Attempt) ObserveResponse(response any) {
 		if r.Type == "error" {
 			a.protocolError = true
 		}
-		if r.Type == "content_block_delta" && r.Delta != nil && r.Delta.Type == "text_delta" {
-			a.output.Append(r.Delta.GetText())
+		if r.Type == "content_block_delta" && r.Delta != nil {
+			switch r.Delta.Type {
+			case "thinking_delta":
+				a.reasoning = true
+			case "input_json_delta":
+				a.toolCalls = true
+			}
+			if r.Delta.Type == "text_delta" {
+				a.output.Append(r.Delta.GetText())
+			}
 		}
-		if r.Type == "content_block_start" && r.ContentBlock != nil && r.ContentBlock.Type == "text" {
-			a.output.Append(r.ContentBlock.GetText())
+		if r.Type == "content_block_start" && r.ContentBlock != nil {
+			switch r.ContentBlock.Type {
+			case "text":
+				a.output.Append(r.ContentBlock.GetText())
+			case "thinking":
+				a.reasoning = true
+			case "tool_use":
+				a.toolCalls = true
+			}
 		}
 		if r.Type == "message" || r.Type == "" {
 			for _, block := range r.Content {
 				if block.Type == "text" {
 					a.output.Append(block.GetText())
-				} else {
-					a.skipped = true
+					continue
 				}
+				switch block.Type {
+				case "thinking":
+					a.reasoning = true
+				case "tool_use":
+					a.toolCalls = true
+				}
+				a.skipped = true
 			}
 			a.completed = true
 		}

@@ -52,3 +52,10 @@
 
 - [x] 7.1 将可配置正文预算扩大到输入/输出各 32 MiB，默认仍为 8192；百万 token 用例使用真实分词器确认，验证正文完整、gzip OTLP 与更小队列的丢弃边界，同步文档和规格。
 - [x] 7.2 用无敏感合成文本验证 Cloud 读回超过百万 token 的上下文；仅替换生产 new-api 镜像和 dotenv 配置，验证健康、公网访问及其他容器未变。
+
+## 8. 采集缺失修复（用户追加）
+
+- [x] 8.1 队列准入改为 span 数与排队字节双重上限，基线 64 MiB、按 4 × 正文预算 + 8 MiB 放宽；导出批次恢复 64 spans，不再在 32 MiB 预算下退化为每批一个 span。测试覆盖字节预算丢弃、在途 span 计数及大批次导出。
+- [x] 8.2 请求解析成功后立即在根 span 捕获输入；错误结束时仍以最后一次 attempt 的快照完成根，保留输入/输出。测试覆盖预尝试拒绝（无 generation）与尝试后错误。
+- [x] 8.3 工具调用、推理及非文本输出不上传，但标记 `capture_status=partial` 与受控的 `metadata.output_skipped_reason`，避免空 output 被误认为采集成功；测试覆盖标记且不泄露工具参数/推理正文。
+- [x] 8.4 同步 spec/design/docs；通过 `go test -race ./pkg/observability`、controller/relay 相关测试、根模块构建、`relaykit` 独立构建、OpenSpec strict 校验与 diff 空白检查。

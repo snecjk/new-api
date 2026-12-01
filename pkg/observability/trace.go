@@ -36,6 +36,7 @@ const (
 	MetaUsageSemantic = "usage_semantic"
 	MetaEndReason     = "stream_end_reason"
 	MetaCaptureStatus = "capture_status"
+	MetaOutputSkipped = "output_skipped_reason"
 )
 
 // 观测类型（Langfuse v4 observation type）。
@@ -80,11 +81,13 @@ type GenSpanStart struct {
 
 // RootSpan 是一次被采样的 relay 请求的根 observation（type=span）。
 type RootSpan struct {
-	originModel string
-	span        trace.Span
-	ctx         context.Context
-	start       RootSpanStart
-	tracer      trace.Tracer
+	originModel  string
+	span         trace.Span
+	ctx          context.Context
+	start        RootSpanStart
+	tracer       trace.Tracer
+	input        *TextCapture
+	inputSkipped bool
 }
 
 // StartRootSpan 在 relay 入口创建根 span，采样决策由 OTEL SDK 在根创建时一次性做出，
@@ -110,6 +113,9 @@ func StartRootSpan(tracer trace.Tracer, ctx context.Context, start RootSpanStart
 		trace.WithNewRoot(),
 	)
 	root := &RootSpan{span: span, ctx: ctx, start: start, tracer: tracer}
+	if start.CaptureContent {
+		root.input = NewTextCapture(true, start.MaxContentBytes)
+	}
 	ctx = context.WithValue(ctx, rootContextKey{}, root)
 	root.ctx = ctx
 	return ctx, root
@@ -127,6 +133,14 @@ func (r *RootSpan) Ctx() context.Context {
 func (r *RootSpan) End(outcome string, err error) {
 	if r == nil || r.span == nil {
 		return
+	}
+	if r.input != nil {
+		if text := r.input.Text(); text != "" {
+			r.span.SetAttributes(attribute.String(AttrInput, text))
+		}
+		if r.input.Truncated() {
+			r.span.SetAttributes(attribute.String(AttrMetadata+".input_truncated", "true"))
+		}
 	}
 	switch outcome {
 	case OutcomeOk:

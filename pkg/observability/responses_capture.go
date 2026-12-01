@@ -12,20 +12,26 @@ import (
 // into another unbounded object just for tracing. The enclosing request has
 // already been JSON-validated by the relay.
 func (a *Attempt) captureResponsesInput(raw []byte) {
+	if appendResponsesInputRaw(a.input, raw) {
+		a.skipped = true
+	}
+}
+
+func appendResponsesInputRaw(dst *TextCapture, raw []byte) (skipped bool) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {
 		return
 	}
 	if raw[0] == '"' {
-		a.input.appendJSONText(raw)
+		dst.appendJSONText(raw)
 		return
 	}
 	if raw[0] != '[' {
-		a.skipped = true
+		skipped = true
 		return
 	}
 	for item := range rawValues(raw) {
-		if a.input.Truncated() {
+		if dst.Truncated() {
 			return
 		}
 		kind := rawField(item, "type")
@@ -36,28 +42,29 @@ func (a *Attempt) captureResponsesInput(raw []byte) {
 				continue
 			}
 			if content[0] == '"' {
-				a.input.appendJSONText(content)
+				dst.appendJSONText(content)
 				continue
 			}
 			if content[0] != '[' {
-				a.skipped = true
+				skipped = true
 				continue
 			}
 			for block := range rawValues(content) {
 				kind := rawField(block, "type")
 				if bytes.Equal(kind, []byte("\"input_text\"")) || bytes.Equal(kind, []byte("\"output_text\"")) || bytes.Equal(kind, []byte("\"text\"")) {
-					a.input.appendJSONText(rawField(block, "text"))
+					dst.appendJSONText(rawField(block, "text"))
 				} else {
-					a.skipped = true
+					skipped = true
 				}
-				if a.input.Truncated() {
+				if dst.Truncated() {
 					return
 				}
 			}
 		} else {
-			a.skipped = true
+			skipped = true
 		}
 	}
+	return
 }
 
 // rawValues yields one array value at a time without retaining all elements.

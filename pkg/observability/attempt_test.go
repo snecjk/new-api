@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -233,5 +234,74 @@ func TestParsedProtocolOutputs(t *testing.T) {
 			assert.True(t, a.completed)
 			assert.NotContains(t, a.output.Text(), "SECRET_")
 		})
+	}
+}
+
+func TestRootCapturesRequestBeforeAttempt(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder), sdktrace.WithSampler(sdktrace.AlwaysSample()))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	_, root := StartRootSpan(provider.Tracer("test"), context.Background(), RootSpanStart{CaptureContent: true, MaxContentBytes: 256})
+	root.CaptureRequest(&dto.GeneralOpenAIRequest{Messages: []dto.Message{{Role: "user", Content: "hello"}}})
+	root.End(OutcomeError, errors.New("rpm limit"))
+	ended := recorder.Ended()
+	require.Len(t, ended, 1)
+	attrs := attribute.NewSet(ended[0].Attributes()...)
+	input, ok := attrs.Value(attribute.Key(AttrInput))
+	require.True(t, ok)
+	assert.Equal(t, "hello\n", input.AsString())
+	assert.Equal(t, codes.Error, ended[0].Status().Code)
+}
+
+func TestEndRootWithOutcomeKeepsContent(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder), sdktrace.WithSampler(sdktrace.AlwaysSample()))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	tr := provider.Tracer("test")
+	ctx, root := StartRootSpan(tr, context.Background(), RootSpanStart{CaptureContent: true, MaxContentBytes: 256})
+	a := BeginAttempt(ctx, tr, GenSpanStart{}, &dto.GeneralOpenAIRequest{Messages: []dto.Message{{Role: "user", Content: "hello"}}})
+	require.NotNil(t, a)
+	a.output.Append("answer")
+	a.End(false, "", false, nil)
+	a.EndRootWithOutcome(root, OutcomeError, errors.New("settle failed"))
+	ended := recorder.Ended()
+	require.Len(t, ended, 2)
+	attrs := attribute.NewSet(ended[1].Attributes()...)
+	input, ok := attrs.Value(attribute.Key(AttrInput))
+	require.True(t, ok)
+	assert.Equal(t, "hello\n", input.AsString())
+	output, ok := attrs.Value(attribute.Key(AttrOutput))
+	require.True(t, ok)
+	assert.Equal(t, "answer", output.AsString())
+	assert.Equal(t, codes.Error, ended[1].Status().Code)
+}
+
+func TestCaptureMarksExcludedOutputReasons(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder), sdktrace.WithSampler(sdktrace.AlwaysSample()))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	tr := provider.Tracer("test")
+	ctx, root := StartRootSpan(tr, context.Background(), RootSpanStart{CaptureContent: true, MaxContentBytes: 256})
+	a := BeginAttempt(ctx, tr, GenSpanStart{}, &dto.GeneralOpenAIRequest{Messages: []dto.Message{{Role: "user", Content: "hello"}}})
+	require.NotNil(t, a)
+	reasoning := "SECRET_REASONING"
+	a.ObserveResponse(&dto.OpenAITextResponse{Choices: []dto.OpenAITextResponseChoice{{Message: dto.Message{
+		Role:             "assistant",
+		Content:          "",
+		ReasoningContent: &reasoning,
+		ToolCalls:        json.RawMessage(`[{"id":"call_1","type":"function","function":{"name":"SECRET_TOOL","arguments":"{}"}}]`),
+	}}}})
+	a.End(false, "", false, nil)
+	a.EndRoot(root)
+	ended := recorder.Ended()
+	require.Len(t, ended, 2)
+	for _, span := range ended {
+		attrs := attribute.NewSet(span.Attributes()...)
+		reason, ok := attrs.Value(attribute.Key(AttrMetadata + "." + MetaOutputSkipped))
+		require.True(t, ok)
+		assert.Equal(t, "tool_call,reasoning", reason.AsString())
+		for _, attr := range span.Attributes() {
+			assert.NotContains(t, attr.Value.Emit(), "SECRET_")
+		}
 	}
 }
