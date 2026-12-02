@@ -579,3 +579,55 @@ func TestOTLPBatchSizeLimitsSpansPerRequest(t *testing.T) {
 	assert.Equal(t, 5, total, "all spans must be exported")
 	assert.GreaterOrEqual(t, batches, 3, "batch limit 2 must split 5 spans into at least 3 requests")
 }
+
+func TestOTLPSessionAttributeOnRootAndGeneration(t *testing.T) {
+	cfg := validConfig()
+	requests := make(chan []byte, 2)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := readOTLPBody(r)
+		if err != nil {
+			return nil, err
+		}
+		requests <- body
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	exp, err := newExporter(cfg, client)
+	require.NoError(t, err)
+	header := http.Header{}
+	header.Set(SessionHeader, "conv-otlp")
+	ctx, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{
+		RequestID: "session-fixture",
+		SessionID: SelectSessionHeader(header.Get),
+	})
+	a := BeginAttempt(ctx, exp.Tracer("test"), GenSpanStart{}, nil)
+	require.NotNil(t, a)
+	a.End(false, "", false, nil)
+	a.EndRoot(root)
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, exp.Shutdown(shutdown))
+	close(requests)
+	exported := 0
+	names := map[string]bool{}
+	for body := range requests {
+		var payload collector.ExportTraceServiceRequest
+		require.NoError(t, proto.Unmarshal(body, &payload))
+		for _, resourceSpans := range payload.ResourceSpans {
+			for _, scopeSpans := range resourceSpans.ScopeSpans {
+				for _, span := range scopeSpans.Spans {
+					exported++
+					names[span.Name] = true
+					values := map[string]string{}
+					for _, attr := range span.Attributes {
+						values[attr.Key] = attr.Value.GetStringValue()
+					}
+					assert.Equal(t, "conv-otlp", values[AttrSessionID], "span %q must carry the request header session id", span.Name)
+				}
+			}
+		}
+	}
+	assert.Equal(t, 2, exported, "root and generation must both export")
+	assert.True(t, names[OpRoot])
+	assert.True(t, names[OpGeneration])
+}

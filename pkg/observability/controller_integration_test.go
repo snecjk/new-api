@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -55,5 +56,50 @@ func TestControllerValidationFailureAndPanicEndRoot(t *testing.T) {
 			require.NoError(t, exp.Shutdown(context.Background()))
 			observability.SetGlobalExporter(nil)
 		}
+	}
+}
+
+func TestControllerSessionHeaderSelection(t *testing.T) {
+	oversized := strings.Repeat("x", 201)
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"primary wins", map[string]string{observability.SessionHeader: "conv-123", observability.SessionHeaderAlias: "other-456"}, "conv-123"},
+		{"alias fallback", map[string]string{observability.SessionHeaderAlias: "conv-789"}, "conv-789"},
+		{"blank primary uses alias", map[string]string{observability.SessionHeader: "   ", observability.SessionHeaderAlias: "conv-789"}, "conv-789"},
+		{"invalid primary does not fall back", map[string]string{observability.SessionHeader: oversized, observability.SessionHeaderAlias: "conv-789"}, ""},
+		{"absent", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := tracetest.NewInMemoryExporter()
+			exp := observability.NewTestExporter(observability.Config{Enabled: true, SampleRate: 1, Environment: "test"}, sink)
+			observability.SetGlobalExporter(exp)
+			t.Cleanup(func() {
+				observability.SetGlobalExporter(nil)
+				require.NoError(t, exp.Shutdown(context.Background()))
+			})
+			writer := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(writer)
+			c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader("invalid-json"))
+			c.Request.Header.Set("Content-Type", "application/json")
+			for name, value := range tc.headers {
+				c.Request.Header.Set(name, value)
+			}
+			c.Set(common.RequestIdKey, "session-fixture")
+			controller.Relay(c, types.RelayFormatOpenAI)
+
+			spans := sink.GetSpans()
+			require.Len(t, spans, 1, "validation failure must not invent an upstream call")
+			attrs := attribute.NewSet(spans[0].Attributes...)
+			value, ok := attrs.Value(attribute.Key(observability.AttrSessionID))
+			if tc.want == "" {
+				assert.False(t, ok, "no valid session header must produce no attribute")
+				return
+			}
+			require.True(t, ok)
+			assert.Equal(t, tc.want, value.AsString())
+		})
 	}
 }

@@ -95,6 +95,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				CaptureReasoning: observability.GlobalConfig().CaptureReasoning,
 				MaxContentBytes:  observability.GlobalConfig().MaxContentBytes,
 				Environment:      observability.GlobalEnvironment(),
+				SessionID:        observability.SelectSessionHeader(c.GetHeader),
 			})
 		if rootSpan != nil {
 			c.Request = c.Request.WithContext(ctx)

@@ -24,6 +24,7 @@ const (
 	AttrStatusMessage   = "langfuse.observation.status_message"
 	AttrCompletionStart = "langfuse.observation.completion_start_time"
 	AttrCaptureStatus   = "langfuse.observation.capture_status"
+	AttrSessionID       = "langfuse.session.id"
 
 	// 受控元数据子键（不含秘密或自由文本）
 	MetaRequestID     = "request_id"
@@ -70,6 +71,7 @@ type RootSpanStart struct {
 	CaptureToolCalls bool
 	CaptureReasoning bool
 	MaxContentBytes  int
+	SessionID        string
 }
 
 // GenSpanStart 是创建子 generation span 所需的最小信息。
@@ -90,6 +92,7 @@ type RootSpan struct {
 	tracer       trace.Tracer
 	input        *TextCapture
 	inputSkipped bool
+	sessionID    string
 }
 
 // StartRootSpan 在 relay 入口创建根 span，采样决策由 OTEL SDK 在根创建时一次性做出，
@@ -110,11 +113,15 @@ func StartRootSpan(tracer trace.Tracer, ctx context.Context, start RootSpanStart
 	if start.IsStream {
 		attrs = append(attrs, attribute.Bool(AttrMetadata+"."+"is_stream", true))
 	}
+	sessionID := normalizeSessionID(start.SessionID)
+	if sessionID != "" {
+		attrs = append(attrs, attribute.String(AttrSessionID, sessionID))
+	}
 	ctx, span := tracer.Start(ctx, OpRoot,
 		trace.WithAttributes(attrs...),
 		trace.WithNewRoot(),
 	)
-	root := &RootSpan{span: span, ctx: ctx, start: start, tracer: tracer}
+	root := &RootSpan{span: span, ctx: ctx, start: start, tracer: tracer, sessionID: sessionID}
 	if start.CaptureContent {
 		root.input = NewTextCapture(true, start.MaxContentBytes)
 	}
@@ -193,6 +200,9 @@ func StartGeneration(tracer trace.Tracer, ctx context.Context, start GenSpanStar
 	}
 	if start.ChannelID != 0 {
 		attrs = append(attrs, attribute.Int(AttrMetadata+"."+MetaChannelID, start.ChannelID))
+	}
+	if root.sessionID != "" {
+		attrs = append(attrs, attribute.String(AttrSessionID, root.sessionID))
 	}
 	ctx, span := tracer.Start(ctx, OpGeneration,
 		trace.WithAttributes(attrs...),

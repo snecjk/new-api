@@ -78,6 +78,7 @@ LANGFUSE_EXPORT_TIMEOUT_SECONDS=30
 - `langfuse.observation.metadata.request_id` = 业务请求 ID（与响应头 `X-Oneapi-Request-Id` 一致）
 - `langfuse.observation.metadata.protocol` = 协议格式（openai/claude/gemini/openai_responses 等）
 - `langfuse.observation.metadata.is_stream` = 是否流式
+- `langfuse.session.id` = 调用方请求头提供的会话 ID（可选，见 4.4；无有效值时省略）
 
 请求解析成功后立即把可识别文本写入根 span；即使随后被配额/RPM/渠道拒绝，根仍保留输入。请求以错误结束时，根也使用最后一次 attempt 的快照完成，不因错误分支丢失正文。
 
@@ -92,6 +93,25 @@ LANGFUSE_EXPORT_TIMEOUT_SECONDS=30
 ### 4.3 入口前拒绝
 
 入口前的鉴权和限流拒绝不进入根 span，首期不承诺追踪。
+
+### 4.4 会话分组（Langfuse Sessions）
+
+调用方在每轮请求携带会话头后，Langfuse 会把同一会话的多个 trace 归入 Sessions：
+
+- `langfuse-session-id`（优先）
+- `X-Session-Id`（回退；`langfuse-session-id` 缺失或 trim 后为空时使用）
+
+取值规则：按上述顺序取第一个 trim 后非空的头；值须为不超过 200 个字符的可打印 US-ASCII（0x20–0x7E）。超长、含控制字符/换行或非 ASCII 时整值丢弃并视为未提供；此时**不会**回退到另一个头，也不影响请求转发、鉴权、计费、重试或既有追踪属性。有效值原样写入根和每个 generation 的 `langfuse.session.id`，不添加前缀。未携带会话头时不写该属性，导出的 trace 与未启用会话分组时完全一致。
+
+会话能力不引入任何环境变量。每轮请求都必须携带同一会话 ID，只在首轮携带会把会话拆开。Sessions 详情页能否回放对话取决于 `LANGFUSE_CAPTURE_CONTENT=true`；工具调用与推理正文另由 `LANGFUSE_CAPTURE_TOOL_CALLS` / `LANGFUSE_CAPTURE_REASONING` 控制，且 `LANGFUSE_SAMPLE_RATE < 1` 时会话会缺少未采样的轮次。
+
+```sh
+curl -sS -H "Authorization: Bearer $NEW_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'langfuse-session-id: conv-123' \
+  "$NEW_API_URL/v1/chat/completions" \
+  -d "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply hello\"}]}"
+```
 
 ## 5. 模型与 usage 映射
 
