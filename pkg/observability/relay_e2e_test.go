@@ -1,6 +1,7 @@
 package observability_test
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -34,6 +35,19 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+func readIngestionBody(r *http.Request) ([]byte, error) {
+	var reader io.Reader = r.Body
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		gz, err := gzip.NewReader(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		reader = gz
+	}
+	return io.ReadAll(reader)
+}
 
 type ingestionFixture func(*http.Request) (*http.Response, error)
 
@@ -147,7 +161,7 @@ func TestRelayTracingRetryBillingAndExportIsolation(t *testing.T) {
 					exp := observability.NewTestExporter(observability.Config{Enabled: mode != "disabled", SampleRate: 1, Environment: "test"}, sink)
 					if mode != "disabled" && mode != "memory" {
 						exp, err = observability.NewTestHTTPExporter(&http.Client{Transport: ingestionFixture(func(r *http.Request) (*http.Response, error) {
-							data, readErr := io.ReadAll(r.Body)
+							data, readErr := readIngestionBody(r)
 							if readErr != nil {
 								return nil, readErr
 							}

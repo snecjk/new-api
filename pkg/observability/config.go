@@ -29,6 +29,8 @@ type Config struct {
 	CaptureToolCalls bool
 	CaptureReasoning bool
 	MaxContentBytes  int
+	Gzip             bool
+	ExportBatchSize  int
 	ExportTimeoutSec int
 	FlushTimeoutSec  int
 }
@@ -44,6 +46,8 @@ func LoadFromEnv() Config {
 		CaptureToolCalls: getEnvOrDefaultBool("LANGFUSE_CAPTURE_TOOL_CALLS", DefaultCaptureToolCalls),
 		CaptureReasoning: getEnvOrDefaultBool("LANGFUSE_CAPTURE_REASONING", DefaultCaptureReasoning),
 		MaxContentBytes:  getEnvOrDefaultInt("LANGFUSE_MAX_CONTENT_BYTES", DefaultMaxContentBytes),
+		Gzip:             getEnvOrDefaultBool("LANGFUSE_GZIP", DefaultGzip),
+		ExportBatchSize:  getEnvOrDefaultInt("LANGFUSE_EXPORT_BATCH_SIZE", DefaultExportBatchSize),
 		ExportTimeoutSec: getEnvOrDefaultInt("LANGFUSE_EXPORT_TIMEOUT_SECONDS", DefaultExportTimeoutSec),
 		FlushTimeoutSec:  getEnvOrDefaultInt("LANGFUSE_FLUSH_TIMEOUT_SECONDS", DefaultFlushTimeoutSec),
 	}
@@ -77,6 +81,9 @@ func (c Config) Validate() error {
 	}
 	if c.MaxContentBytes < MinContentBytes || c.MaxContentBytes > MaxContentBytes {
 		return fmt.Errorf("langfuse: LANGFUSE_MAX_CONTENT_BYTES must be in [%d,%d], got %d", MinContentBytes, MaxContentBytes, c.MaxContentBytes)
+	}
+	if c.ExportBatchSize < MinExportBatchSize || c.ExportBatchSize > MaxExportBatchSize {
+		return fmt.Errorf("langfuse: LANGFUSE_EXPORT_BATCH_SIZE must be in [%d,%d], got %d", MinExportBatchSize, MaxExportBatchSize, c.ExportBatchSize)
 	}
 	if c.ExportTimeoutSec < 1 || c.ExportTimeoutSec > 30 {
 		return fmt.Errorf("langfuse: LANGFUSE_EXPORT_TIMEOUT_SECONDS must be in [1,30], got %d", c.ExportTimeoutSec)
@@ -201,11 +208,15 @@ const (
 	DefaultCaptureToolCalls = false
 	DefaultCaptureReasoning = false
 	DefaultMaxContentBytes  = 8192
-	DefaultExportTimeoutSec = 5
+	DefaultGzip             = true
+	DefaultExportBatchSize  = 32
+	DefaultExportTimeoutSec = 30
 	DefaultFlushTimeoutSec  = 5
 
-	IngestionPath    = "/api/public/otel/v1/traces"
-	IngestionVersion = "4"
-	MinContentBytes  = 256
-	MaxContentBytes  = 32 << 20
+	IngestionPath      = "/api/public/otel/v1/traces"
+	IngestionVersion   = "4"
+	MinContentBytes    = 256
+	MaxContentBytes    = 32 << 20
+	MinExportBatchSize = 1
+	MaxExportBatchSize = 512
 )

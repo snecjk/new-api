@@ -15,7 +15,9 @@ func TestExporterCreatedWithValidConfig(t *testing.T) {
 		SecretKey:        "sk-lf-test",
 		BaseURL:          DefaultBaseURL,
 		SampleRate:       1.0,
-		ExportTimeoutSec: 5,
+		Gzip:             DefaultGzip,
+		ExportBatchSize:  DefaultExportBatchSize,
+		ExportTimeoutSec: DefaultExportTimeoutSec,
 		FlushTimeoutSec:  5,
 		MaxContentBytes:  8192,
 	}
@@ -85,7 +87,9 @@ func TestSetGlobalExporter(t *testing.T) {
 		SecretKey:        "sk-lf-test",
 		BaseURL:          DefaultBaseURL,
 		SampleRate:       1.0,
-		ExportTimeoutSec: 5,
+		Gzip:             DefaultGzip,
+		ExportBatchSize:  DefaultExportBatchSize,
+		ExportTimeoutSec: DefaultExportTimeoutSec,
 		FlushTimeoutSec:  5,
 		MaxContentBytes:  8192,
 	}

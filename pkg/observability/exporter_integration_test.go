@@ -29,21 +29,37 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// readOTLPBody decompresses an exported OTLP body so fixtures can parse the
+// protobuf payload regardless of the configured transport encoding.
+func readOTLPBody(r *http.Request) ([]byte, error) {
+	var reader io.Reader = r.Body
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		gz, err := gzip.NewReader(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		defer gz.Close()
+		reader = gz
+	}
+	return io.ReadAll(reader)
+}
+
 func TestOTLPWireContractAndCancelledRequest(t *testing.T) {
 	cfg := validConfig()
 	type captured struct {
 		path                   string
 		auth, version, content bool
+		gzip                   bool
 		body                   []byte
 	}
 	requests := make(chan captured, 2)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
+		body, err := readOTLPBody(r)
 		if err != nil {
 			w.WriteHeader(400)
 			return
 		}
-		requests <- captured{r.URL.Path, r.Header.Get("Authorization") == cfg.BasicAuth(), r.Header.Get("x-langfuse-ingestion-version") == "4", r.Header.Get("Content-Type") == "application/x-protobuf", body}
+		requests <- captured{r.URL.Path, r.Header.Get("Authorization") == cfg.BasicAuth(), r.Header.Get("x-langfuse-ingestion-version") == "4", r.Header.Get("Content-Type") == "application/x-protobuf", r.Header.Get("Content-Encoding") == "gzip", body}
 		w.Header().Set("Content-Type", "application/x-protobuf")
 	}))
 	defer server.Close()
@@ -73,6 +89,7 @@ func TestOTLPWireContractAndCancelledRequest(t *testing.T) {
 	assert.True(t, got.auth, "Basic auth mismatch")
 	assert.True(t, got.version)
 	assert.True(t, got.content)
+	assert.True(t, got.gzip, "small payloads must use gzip by default")
 	var payload collector.ExportTraceServiceRequest
 	require.NoError(t, proto.Unmarshal(got.body, &payload))
 	require.Len(t, payload.ResourceSpans, 1)
@@ -115,7 +132,7 @@ func TestOTLPOneMiBInputOutput(t *testing.T) {
 	cfg.MaxContentBytes = 1048576
 	requests := make(chan []byte, 2)
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		body, err := io.ReadAll(r.Body)
+		body, err := readOTLPBody(r)
 		if err != nil {
 			return nil, err
 		}
@@ -487,4 +504,78 @@ func TestOTLPRetryReusesCompletedSpanIdentity(t *testing.T) {
 			assert.Zero(t, exp.FailureCount())
 		})
 	}
+}
+
+func TestOTLPCompressionDisabled(t *testing.T) {
+	cfg := validConfig()
+	cfg.Gzip = false
+	type exportRequest struct {
+		encoding string
+		body     []byte
+	}
+	requests := make(chan exportRequest, 2)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		requests <- exportRequest{r.Header.Get("Content-Encoding"), body}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	exp, err := newExporter(cfg, client)
+	require.NoError(t, err)
+	_, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{})
+	root.End(OutcomeOk, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, exp.Shutdown(ctx))
+	close(requests)
+	var got exportRequest
+	select {
+	case got = <-requests:
+	default:
+		t.Fatal("OTLP request missing")
+	}
+	assert.Empty(t, got.encoding, "LANGFUSE_GZIP=false must send uncompressed bodies")
+	var payload collector.ExportTraceServiceRequest
+	require.NoError(t, proto.Unmarshal(got.body, &payload))
+	require.Len(t, payload.ResourceSpans, 1)
+	assert.Len(t, payload.ResourceSpans[0].ScopeSpans[0].Spans, 1)
+}
+
+func TestOTLPBatchSizeLimitsSpansPerRequest(t *testing.T) {
+	cfg := validConfig()
+	cfg.ExportBatchSize = 2
+	requests := make(chan []byte, 8)
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body, err := readOTLPBody(r)
+		if err != nil {
+			return nil, err
+		}
+		requests <- body
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	exp, err := newExporter(cfg, client)
+	require.NoError(t, err)
+	for range 5 {
+		_, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{})
+		root.End(OutcomeOk, nil)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, exp.Shutdown(ctx))
+	close(requests)
+	total, batches := 0, 0
+	for body := range requests {
+		var payload collector.ExportTraceServiceRequest
+		require.NoError(t, proto.Unmarshal(body, &payload))
+		require.Len(t, payload.ResourceSpans, 1)
+		require.Len(t, payload.ResourceSpans[0].ScopeSpans, 1)
+		spans := len(payload.ResourceSpans[0].ScopeSpans[0].Spans)
+		assert.LessOrEqual(t, spans, cfg.ExportBatchSize)
+		total += spans
+		batches++
+	}
+	assert.Equal(t, 5, total, "all spans must be exported")
+	assert.GreaterOrEqual(t, batches, 3, "batch limit 2 must split 5 spans into at least 3 requests")
 }

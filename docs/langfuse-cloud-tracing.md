@@ -27,7 +27,9 @@ new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连 `LANGFUSE_BASE_URL`，默
 | `LANGFUSE_CAPTURE_TOOL_CALLS` | `false` | 为 `true` 时把工具调用名称/参数写入 output，仍受字节上限约束 |
 | `LANGFUSE_CAPTURE_REASONING` | `false` | 为 `true` 时把推理文本写入 output，仍受字节上限约束 |
 | `LANGFUSE_MAX_CONTENT_BYTES` | `8192` | 有效范围 `[256, 33554432]`，输入/输出各自上限 |
-| `LANGFUSE_EXPORT_TIMEOUT_SECONDS` | `5` | 有效范围 `[1, 30]` |
+| `LANGFUSE_GZIP` | `true` | 是否对 OTLP 请求体使用 gzip；无损，不改变正文与捕获上限 |
+| `LANGFUSE_EXPORT_BATCH_SIZE` | `32` | 单批 span 上限，有效范围 `[1, 512]`；越小单次失败影响面越小 |
+| `LANGFUSE_EXPORT_TIMEOUT_SECONDS` | `30` | 有效范围 `[1, 30]`；覆盖公网 Funnel、跨 NAT 等慢链路 |
 | `LANGFUSE_FLUSH_TIMEOUT_SECONDS` | `5` | 有效范围 `[1, 30]`，退出时 flush 截止时间 |
 
 ### 专用部署示例（仅供参考，Secret Key 必须替换为配对的完整值）
@@ -41,6 +43,9 @@ LANGFUSE_ENVIRONMENT=development
 LANGFUSE_SAMPLE_RATE=1
 LANGFUSE_CAPTURE_CONTENT=false
 LANGFUSE_MAX_CONTENT_BYTES=8192
+LANGFUSE_GZIP=true
+LANGFUSE_EXPORT_BATCH_SIZE=32
+LANGFUSE_EXPORT_TIMEOUT_SECONDS=30
 ```
 
 > **注意**：上述 Public Key 仅用于说明格式，Secret Key 必须替换为与之配对的完整值。遮罩的 Secret Key 无法执行真实联调。如果完整 Secret Key 丢失，应在目标 Langfuse 项目重新创建一对 Public/Secret Key 并同时更新两项环境变量，不根据遮罩片段或 Public Key 尝试重建。
@@ -128,7 +133,7 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 
 百万 token 长上下文可配置输入、输出各 32 MiB（LANGFUSE_MAX_CONTENT_BYTES=33554432），通用默认仍为 8192。该预算按 UTF-8 和 JSON 转义后的字节计算，token 与字节的换算随分词器和文本变化，并非 32 MiB 固定等于 1M token。使用真实分词器确认的百万 token 文本做完整性验收；超过字节预算仍安全截断。配置仅影响新请求，不回填历史记录。大正文建议导出及退出 flush 超时均为 30 秒。
 
-正文上限超过 1 MiB 时通过 gzip 导出；导出队列按 span 数与排队字节双重上限控制，普通请求不会因为正文预算大而退化成每批一个 span。一次请求的根与子都能排队；更高并发或 endpoint 故障时仍可能非阻塞丢弃 telemetry，这不会改变模型上下文、客户端响应或计费。
+导出请求默认通过 gzip 压缩（`LANGFUSE_GZIP`），与正文预算大小无关；压缩是无损的，不改变捕获内容或截断标记。导出队列按 span 数与排队字节双重上限控制，普通请求不会因为正文预算大而退化成每批一个 span。一次请求的根与子都能排队；更高并发或 endpoint 故障时仍可能非阻塞丢弃 telemetry，这不会改变模型上下文、客户端响应或计费。
 
 Langfuse 服务端可能把超大正文自动转存为文本 media，API 的 input/output 则返回 `@@@langfuseMedia:...|source=field_size_limit@@@` 引用。这不是应用的截断标记。核对完整性时须通过 `/api/public/media/{mediaId}` 获取下载地址，再下载原文检查字节长度与哈希；不要把引用字符串的长度当成原文长度，也不要公开有时效的签名下载地址。
 
@@ -137,7 +142,8 @@ Langfuse 服务端可能把超大正文自动转存为文本 media，API 的 inp
 ## 7. 故障隔离与资源上限
 
 - 后台 exporter 使用独立 HTTP transport，**不复用**携带上游密钥的 relay HTTP client，强制 TLS 1.2+ 正常证书验证。
-- 通常队列 512 spans、批次 64、间隔 1 秒；排队字节上限基线 64 MiB，开启正文捕获时按 4 × 正文预算 + 8 MiB 放宽（32 MiB 预算约 136 MiB），保证一次请求的根与子都能排队。预算超过 1 MiB 时使用 gzip。队列满**非阻塞丢弃**，丢弃计数可通过诊断读取。
+- 队列至少 512 spans（`max(512, 2 × LANGFUSE_EXPORT_BATCH_SIZE)`）、批次默认 32、间隔 1 秒；排队字节上限基线 64 MiB，开启正文捕获时按 4 × 正文预算 + 8 MiB 放宽（32 MiB 预算约 136 MiB），保证一次请求的根与子都能排队。默认使用 gzip；队列满**非阻塞丢弃**，丢弃计数可通过诊断读取。
+- 经公网 Funnel 或跨 NAT 隧道访问自建实例时，上传速率可能低于 1 MB/s；默认 30 秒导出超时、gzip 与 32 span 批次可避免数 MiB 批次在上传中途被取消。超时仍为 1–30 秒可调，正文捕获上限与控制语义不变。
 - Langfuse 返回 401/403 不重试，429/可重试 5xx 按 SDK 限时退避。
 - 错误 hook 限频打印受控分类（authentication_failed/rate_limited/server_error/transport_failed），**不记录可能含 URL/header/payload 的原始 exporter error**。`Exporter.DropCount()` 与 `FailureCount()` 分别提供丢弃与导出失败计数。
 - 禁止每次请求另开 goroutine 执行同步 HTTP 上报。

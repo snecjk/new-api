@@ -89,15 +89,16 @@ func newExporter(cfg Config, client *http.Client) (*Exporter, error) {
 	// Admission is bounded by both span count and queued bytes, so a large text
 	// budget does not collapse the queue to one span per export. Two spans of a
 	// request can each carry input and output, hence 4x the per-field budget.
-	queueSize, batchSize := 512, 64
+	batchSize := cfg.ExportBatchSize
+	queueSize := max(512, 2*batchSize)
 	compression := otlptracehttp.NoCompression
+	if cfg.Gzip {
+		compression = otlptracehttp.GzipCompression
+	}
 	maxQueued := defaultMaxQueuedBytes
 	if cfg.CaptureContent {
 		if needed := 4*int64(cfg.MaxContentBytes) + (8 << 20); needed > maxQueued {
 			maxQueued = needed
-		}
-		if cfg.MaxContentBytes > 1<<20 {
-			compression = otlptracehttp.GzipCompression
 		}
 	}
 	p := &boundedProcessor{maxPending: int64(queueSize), maxPendingBytes: maxQueued}

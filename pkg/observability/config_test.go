@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadFromEnvDefaults(t *testing.T) {
-	for _, name := range []string{"LANGFUSE_ENABLED", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_ENVIRONMENT", "LANGFUSE_SAMPLE_RATE", "LANGFUSE_CAPTURE_CONTENT", "LANGFUSE_CAPTURE_TOOL_CALLS", "LANGFUSE_CAPTURE_REASONING", "LANGFUSE_MAX_CONTENT_BYTES", "LANGFUSE_EXPORT_TIMEOUT_SECONDS", "LANGFUSE_FLUSH_TIMEOUT_SECONDS"} {
+	for _, name := range []string{"LANGFUSE_ENABLED", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_ENVIRONMENT", "LANGFUSE_SAMPLE_RATE", "LANGFUSE_CAPTURE_CONTENT", "LANGFUSE_CAPTURE_TOOL_CALLS", "LANGFUSE_CAPTURE_REASONING", "LANGFUSE_MAX_CONTENT_BYTES", "LANGFUSE_GZIP", "LANGFUSE_EXPORT_BATCH_SIZE", "LANGFUSE_EXPORT_TIMEOUT_SECONDS", "LANGFUSE_FLUSH_TIMEOUT_SECONDS"} {
 		t.Setenv(name, "")
 	}
 
@@ -21,6 +21,8 @@ func TestLoadFromEnvDefaults(t *testing.T) {
 	assert.False(t, cfg.CaptureToolCalls)
 	assert.False(t, cfg.CaptureReasoning)
 	assert.Equal(t, DefaultMaxContentBytes, cfg.MaxContentBytes)
+	assert.Equal(t, DefaultGzip, cfg.Gzip)
+	assert.Equal(t, DefaultExportBatchSize, cfg.ExportBatchSize)
 	assert.Equal(t, DefaultExportTimeoutSec, cfg.ExportTimeoutSec)
 	assert.Equal(t, DefaultFlushTimeoutSec, cfg.FlushTimeoutSec)
 	assert.Empty(t, cfg.PublicKey)
@@ -90,6 +92,8 @@ func validConfig() Config {
 		BaseURL:          DefaultBaseURL,
 		SampleRate:       1.0,
 		MaxContentBytes:  DefaultMaxContentBytes,
+		Gzip:             DefaultGzip,
+		ExportBatchSize:  DefaultExportBatchSize,
 		ExportTimeoutSec: DefaultExportTimeoutSec,
 		FlushTimeoutSec:  DefaultFlushTimeoutSec,
 	}
@@ -133,6 +137,28 @@ func TestConfigValidateContentBytes(t *testing.T) {
 		cfg.MaxContentBytes = b
 		err := cfg.Validate()
 		require.Error(t, err, "bytes %d", b)
+	}
+}
+
+func TestLoadGzipAndBatchFromEnv(t *testing.T) {
+	t.Setenv("LANGFUSE_GZIP", "false")
+	t.Setenv("LANGFUSE_EXPORT_BATCH_SIZE", "64")
+	cfg := LoadFromEnv()
+	assert.False(t, cfg.Gzip)
+	assert.Equal(t, 64, cfg.ExportBatchSize)
+}
+
+func TestConfigValidateExportBatchSize(t *testing.T) {
+	base := validConfig()
+	for _, batch := range []int{MinExportBatchSize, 16, DefaultExportBatchSize, MaxExportBatchSize} {
+		cfg := base
+		cfg.ExportBatchSize = batch
+		require.NoError(t, cfg.Validate(), "batch %d", batch)
+	}
+	for _, batch := range []int{MinExportBatchSize - 1, MaxExportBatchSize + 1} {
+		cfg := base
+		cfg.ExportBatchSize = batch
+		require.Error(t, cfg.Validate(), "batch %d", batch)
 	}
 }
 
