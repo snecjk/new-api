@@ -62,12 +62,14 @@ const (
 
 // RootSpanStart 是创建根 span 所需的最小信息。
 type RootSpanStart struct {
-	RequestID       string
-	Protocol        string
-	IsStream        bool
-	Environment     string
-	CaptureContent  bool
-	MaxContentBytes int
+	RequestID        string
+	Protocol         string
+	IsStream         bool
+	Environment      string
+	CaptureContent   bool
+	CaptureToolCalls bool
+	CaptureReasoning bool
+	MaxContentBytes  int
 }
 
 // GenSpanStart 是创建子 generation span 所需的最小信息。

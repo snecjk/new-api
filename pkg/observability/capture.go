@@ -90,12 +90,12 @@ func appendRequest(dst *TextCapture, request any) (skipped bool) {
 		}
 	case *dto.GeminiChatRequest:
 		if r.SystemInstructions != nil {
-			if s, _, _ := appendGeminiParts(dst, r.SystemInstructions.Parts); s {
+			if s, _, _ := appendGeminiParts(dst, r.SystemInstructions.Parts, false, false); s {
 				skipped = true
 			}
 		}
 		for _, m := range r.Contents {
-			if s, _, _ := appendGeminiParts(dst, m.Parts); s {
+			if s, _, _ := appendGeminiParts(dst, m.Parts, false, false); s {
 				skipped = true
 			}
 		}
@@ -115,7 +115,7 @@ func appendRequest(dst *TextCapture, request any) (skipped bool) {
 	return skipped
 }
 
-func appendGeminiParts(dst *TextCapture, parts []dto.GeminiPart) (skipped, tool, reasoning bool) {
+func appendGeminiParts(dst *TextCapture, parts []dto.GeminiPart, captureTool, captureReasoning bool) (skipped, tool, reasoning bool) {
 	if dst == nil {
 		return
 	}
@@ -123,8 +123,23 @@ func appendGeminiParts(dst *TextCapture, parts []dto.GeminiPart) (skipped, tool,
 		switch {
 		case part.Thought:
 			reasoning = true
-			skipped = true
-		case part.FunctionCall != nil || part.FunctionResponse != nil:
+			if captureReasoning {
+				dst.Append("\n[reasoning]\n" + part.Text + "\n")
+			} else {
+				skipped = true
+			}
+		case part.FunctionCall != nil:
+			tool = true
+			if captureTool {
+				arguments := ""
+				if encoded, err := common.Marshal(part.FunctionCall.Arguments); err == nil {
+					arguments = string(encoded)
+				}
+				dst.Append("\n[tool_call " + part.FunctionCall.FunctionName + "]\n" + arguments)
+			} else {
+				skipped = true
+			}
+		case part.FunctionResponse != nil:
 			tool = true
 			skipped = true
 		case part.InlineData != nil || part.FileData != nil || part.ExecutableCode != nil || part.CodeExecutionResult != nil:
@@ -149,10 +164,65 @@ func (a *Attempt) captureRequest(request any) {
 }
 
 func (a *Attempt) captureGeminiParts(dst *TextCapture, parts []dto.GeminiPart) {
-	skipped, tool, reasoning := appendGeminiParts(dst, parts)
+	skipped, tool, reasoning := appendGeminiParts(dst, parts, a.captureToolCallsEnabled(), a.captureReasoningEnabled())
 	a.skipped = a.skipped || skipped
 	a.toolCalls = a.toolCalls || tool
 	a.reasoning = a.reasoning || reasoning
+}
+
+func (a *Attempt) captureToolCallsEnabled() bool {
+	return a.root != nil && a.root.start.CaptureContent && a.root.start.CaptureToolCalls
+}
+
+func (a *Attempt) captureReasoningEnabled() bool {
+	return a.root != nil && a.root.start.CaptureContent && a.root.start.CaptureReasoning
+}
+
+func (a *Attempt) markToolCall() {
+	a.toolCalls = true
+	if !a.captureToolCallsEnabled() {
+		a.skipped = true
+	}
+}
+
+func (a *Attempt) captureToolCall(name, arguments string) {
+	a.markToolCall()
+	if !a.captureToolCallsEnabled() {
+		return
+	}
+	if name != "" {
+		a.output.Append("\n[tool_call " + name + "]\n")
+	}
+	a.output.Append(arguments)
+}
+
+func (a *Attempt) captureToolArguments(arguments string) {
+	a.markToolCall()
+	if a.captureToolCallsEnabled() {
+		a.output.Append(arguments)
+	}
+}
+
+func (a *Attempt) captureReasoningText(text string) {
+	a.reasoning = true
+	if !a.captureReasoningEnabled() {
+		a.skipped = true
+		return
+	}
+	if text == "" {
+		return
+	}
+	a.output.Append("\n[reasoning]\n" + text + "\n")
+}
+
+func claudeThinkingText(block *dto.ClaudeMediaMessage) string {
+	if block == nil {
+		return ""
+	}
+	if block.Thinking != nil {
+		return *block.Thinking
+	}
+	return block.GetText()
 }
 
 // CaptureRequest records request text on the root as soon as the request has been
@@ -166,14 +236,18 @@ func (r *RootSpan) CaptureRequest(request any) {
 	}
 }
 
-func markResponsesOutputSkip(a *Attempt, itemType string) {
+func (a *Attempt) captureResponsesItem(itemType, name, arguments string) {
 	switch itemType {
 	case "function_call", "custom_tool_call", "computer_call", "local_shell_call", "mcp_call", "file_search_call", "web_search_call":
-		a.toolCalls = true
+		a.captureToolCall(name, arguments)
 	case "reasoning":
 		a.reasoning = true
+		if !a.captureReasoningEnabled() {
+			a.skipped = true
+		}
+	default:
+		a.skipped = true
 	}
-	a.skipped = true
 }
 
 // ObserveResponse is fed parsed objects before any response conversion. Protocol
@@ -216,14 +290,10 @@ func (a *Attempt) ObserveResponse(response any) {
 		a.reportedOutput = r.Usage.CompletionTokens
 		for _, c := range r.Choices {
 			a.captureText(a.output, c.Message.Content)
-			if len(c.Message.ToolCalls) > 0 && string(c.Message.ToolCalls) != "null" {
-				a.toolCalls = true
-				a.skipped = true
+			for _, toolCall := range c.Message.ParseToolCalls() {
+				a.captureToolCall(toolCall.Function.Name, toolCall.Function.Arguments)
 			}
-			if c.Message.GetReasoningContent() != "" {
-				a.reasoning = true
-				a.skipped = true
-			}
+			a.captureReasoningText(c.Message.GetReasoningContent())
 		}
 		a.completed = true
 	case *dto.ChatCompletionsStreamResponse:
@@ -234,14 +304,10 @@ func (a *Attempt) ObserveResponse(response any) {
 		}
 		for _, c := range r.Choices {
 			a.captureText(a.output, c.Delta.Content)
-			if len(c.Delta.ToolCalls) > 0 {
-				a.toolCalls = true
-				a.skipped = true
+			for _, toolCall := range c.Delta.ToolCalls {
+				a.captureToolCall(toolCall.Function.Name, toolCall.Function.Arguments)
 			}
-			if c.Delta.GetReasoningContent() != "" {
-				a.reasoning = true
-				a.skipped = true
-			}
+			a.captureReasoningText(c.Delta.GetReasoningContent())
 			if c.FinishReason != nil && *c.FinishReason != "" {
 				a.completed = true
 			}
@@ -254,7 +320,7 @@ func (a *Attempt) ObserveResponse(response any) {
 		}
 		for _, item := range r.Output {
 			if item.Type != "message" {
-				markResponsesOutputSkip(a, item.Type)
+				a.captureResponsesItem(item.Type, item.Name, item.ArgumentsString())
 				continue
 			}
 			for _, c := range item.Content {
@@ -262,9 +328,10 @@ func (a *Attempt) ObserveResponse(response any) {
 					a.output.Append(c.Text)
 				} else {
 					if c.Type == "reasoning_text" {
-						a.reasoning = true
+						a.captureReasoningText(c.Text)
+					} else {
+						a.skipped = true
 					}
-					a.skipped = true
 				}
 			}
 		}
@@ -282,9 +349,9 @@ func (a *Attempt) ObserveResponse(response any) {
 		case "response.output_text.delta":
 			a.output.Append(r.Delta)
 		case "response.function_call_arguments.delta", "response.custom_tool_call_input.delta", "response.mcp_call_arguments.delta":
-			a.toolCalls = true
+			a.captureToolArguments(r.Delta)
 		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-			a.reasoning = true
+			a.captureReasoningText(r.Delta)
 		case "response.completed", "response.done":
 			a.completed = true
 			if r.Response != nil {
@@ -321,11 +388,14 @@ func (a *Attempt) ObserveResponse(response any) {
 		if r.Type == "content_block_delta" && r.Delta != nil {
 			switch r.Delta.Type {
 			case "thinking_delta":
-				a.reasoning = true
+				a.captureReasoningText(claudeThinkingText(r.Delta))
 			case "input_json_delta":
-				a.toolCalls = true
-			}
-			if r.Delta.Type == "text_delta" {
+				arguments := ""
+				if r.Delta.PartialJson != nil {
+					arguments = *r.Delta.PartialJson
+				}
+				a.captureToolArguments(arguments)
+			case "text_delta":
 				a.output.Append(r.Delta.GetText())
 			}
 		}
@@ -334,9 +404,15 @@ func (a *Attempt) ObserveResponse(response any) {
 			case "text":
 				a.output.Append(r.ContentBlock.GetText())
 			case "thinking":
-				a.reasoning = true
+				a.captureReasoningText(claudeThinkingText(r.ContentBlock))
 			case "tool_use":
-				a.toolCalls = true
+				arguments := ""
+				if r.ContentBlock.Input != nil {
+					if encoded, err := common.Marshal(r.ContentBlock.Input); err == nil {
+						arguments = string(encoded)
+					}
+				}
+				a.captureToolCall(r.ContentBlock.Name, arguments)
 			}
 		}
 		if r.Type == "message" || r.Type == "" {
@@ -347,11 +423,18 @@ func (a *Attempt) ObserveResponse(response any) {
 				}
 				switch block.Type {
 				case "thinking":
-					a.reasoning = true
+					a.captureReasoningText(claudeThinkingText(&block))
 				case "tool_use":
-					a.toolCalls = true
+					arguments := ""
+					if block.Input != nil {
+						if encoded, err := common.Marshal(block.Input); err == nil {
+							arguments = string(encoded)
+						}
+					}
+					a.captureToolCall(block.Name, arguments)
+				default:
+					a.skipped = true
 				}
-				a.skipped = true
 			}
 			a.completed = true
 		}

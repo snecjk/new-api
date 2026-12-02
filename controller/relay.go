@@ -88,11 +88,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		ctx := c.Request.Context()
 		ctx, rootSpan = observability.StartRootSpan(observability.GlobalTracer("new-api.relay"), c.Request.Context(),
 			observability.RootSpanStart{
-				RequestID:       requestId,
-				Protocol:        string(relayFormat),
-				CaptureContent:  observability.GlobalConfig().CaptureContent,
-				MaxContentBytes: observability.GlobalConfig().MaxContentBytes,
-				Environment:     observability.GlobalEnvironment(),
+				RequestID:        requestId,
+				Protocol:         string(relayFormat),
+				CaptureContent:   observability.GlobalConfig().CaptureContent,
+				CaptureToolCalls: observability.GlobalConfig().CaptureToolCalls,
+				CaptureReasoning: observability.GlobalConfig().CaptureReasoning,
+				MaxContentBytes:  observability.GlobalConfig().MaxContentBytes,
+				Environment:      observability.GlobalEnvironment(),
 			})
 		if rootSpan != nil {
 			c.Request = c.Request.WithContext(ctx)

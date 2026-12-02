@@ -57,6 +57,8 @@
 | `LANGFUSE_ENVIRONMENT` | `production`；受限字符串，演示配置用 `development` |
 | `LANGFUSE_SAMPLE_RATE` | `1`；有限数，闭区间 `[0,1]`；生产可调整为 `0.1` |
 | `LANGFUSE_CAPTURE_CONTENT` | `false` |
+| `LANGFUSE_CAPTURE_TOOL_CALLS` | `false`；仅正文捕获开启时有意义，写入工具名称/参数并受同一字节预算 |
+| `LANGFUSE_CAPTURE_REASONING` | `false`；仅正文捕获开启时有意义，写入推理文本并受同一字节预算 |
 | `LANGFUSE_MAX_CONTENT_BYTES` | `8192`；输入/输出各自上限；有效范围 `256..33554432` |
 | `LANGFUSE_EXPORT_TIMEOUT_SECONDS` | `5`；有效范围 `1..30`，覆盖本次导出及其重试 |
 | `LANGFUSE_FLUSH_TIMEOUT_SECONDS` | `5`；有效范围 `1..30` |
@@ -107,7 +109,7 @@ Langfuse 可按识别模型计算自己的参考成本，但该值不代表 new-
 
 现有 `FirstResponseTime` 来自上游 data 处理，命名保持“首响应”，不承诺 TTFT。重试各自保存首响应状态，保活 ping 不计入；无可靠值则省略。生成结束时同时读取 `StreamStatus.EndReason`、EndError 和软错误数，不能单用 `IsNormalEnd()`；其中 EOF 的正常/异常含义由既有协议完成标记和解析结果决定，不重新定义业务协议。
 
-正文默认完全跳过。显式开启且被采样时，才在已解析的请求/响应上提取白名单文本：主要 OpenAI、Responses、Claude、Gemini 解析器与转换响应路径附加有界收集点，不替换 reader/writer、不重复读取请求体、不修改原解析对象。兼容其他上游但不能识别的内容使用 `capture_status=unsupported`，仍输出 metadata。
+正文默认完全跳过。显式开启且被采样时，才在已解析的请求/响应上提取白名单文本；工具调用和推理正文需分别用 `LANGFUSE_CAPTURE_TOOL_CALLS` / `LANGFUSE_CAPTURE_REASONING` 额外开启，默认只标记跳过原因：主要 OpenAI、Responses、Claude、Gemini 解析器与转换响应路径附加有界收集点，不替换 reader/writer、不重复读取请求体、不修改原解析对象。兼容其他上游但不能识别的内容使用 `capture_status=unsupported`，仍输出 metadata。
 
 SSE 只向固定上限的字节缓冲追加允许文本；达到上限后停止收集并保持转发。采用 UTF-8 安全截断，记录 `input_truncated/output_truncated`；序列化使用有界文本片段，再由 SDK 发送，不对整个请求调用 Marshal 后截断。排除思考/工具参数/任意 metadata、媒体字节、base64、资源 URL 和原始 upstream 错误体。opt-in 不能保证自由文本自动脱敏，文档必须明确。
 

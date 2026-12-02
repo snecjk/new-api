@@ -209,10 +209,10 @@ func (a *Attempt) endRoot(root *RootSpan, outcome string, err error) {
 
 func (a *Attempt) outputSkipReason() string {
 	reasons := make([]string, 0, 2)
-	if a.toolCalls {
+	if a.toolCalls && !a.captureToolCallsEnabled() {
 		reasons = append(reasons, "tool_call")
 	}
-	if a.reasoning {
+	if a.reasoning && !a.captureReasoningEnabled() {
 		reasons = append(reasons, "reasoning")
 	}
 	return strings.Join(reasons, ",")

@@ -305,3 +305,38 @@ func TestCaptureMarksExcludedOutputReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureToolCallsAndReasoningWhenEnabled(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder), sdktrace.WithSampler(sdktrace.AlwaysSample()))
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	tr := provider.Tracer("test")
+	ctx, root := StartRootSpan(tr, context.Background(), RootSpanStart{
+		CaptureContent: true, CaptureToolCalls: true, CaptureReasoning: true, MaxContentBytes: 4096,
+	})
+	a := BeginAttempt(ctx, tr, GenSpanStart{}, &dto.GeneralOpenAIRequest{Messages: []dto.Message{{Role: "user", Content: "hello"}}})
+	require.NotNil(t, a)
+	reasoning := "I should inspect the cluster list."
+	a.ObserveResponse(&dto.OpenAITextResponse{Choices: []dto.OpenAITextResponseChoice{{Message: dto.Message{
+		Role:             "assistant",
+		Content:          "final answer",
+		ReasoningContent: &reasoning,
+		ToolCalls:        json.RawMessage(`[{"id":"call_1","type":"function","function":{"name":"cluster_list","arguments":"{\"limit\":10}"}}]`),
+	}}}})
+	a.End(false, "", false, nil)
+	a.EndRoot(root)
+	ended := recorder.Ended()
+	require.Len(t, ended, 2)
+	for _, span := range ended {
+		attrs := attribute.NewSet(span.Attributes()...)
+		output, ok := attrs.Value(attribute.Key(AttrOutput))
+		require.True(t, ok)
+		assert.Contains(t, output.AsString(), "final answer")
+		assert.Contains(t, output.AsString(), "[tool_call cluster_list]")
+		assert.Contains(t, output.AsString(), `"limit":10`)
+		assert.Contains(t, output.AsString(), "[reasoning]")
+		assert.Contains(t, output.AsString(), "I should inspect the cluster list.")
+		_, marked := attrs.Value(attribute.Key(AttrMetadata + "." + MetaOutputSkipped))
+		assert.False(t, marked, "captured tool/reasoning output must not be marked skipped")
+	}
+}

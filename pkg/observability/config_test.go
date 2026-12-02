@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadFromEnvDefaults(t *testing.T) {
-	for _, name := range []string{"LANGFUSE_ENABLED", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_ENVIRONMENT", "LANGFUSE_SAMPLE_RATE", "LANGFUSE_CAPTURE_CONTENT", "LANGFUSE_MAX_CONTENT_BYTES", "LANGFUSE_EXPORT_TIMEOUT_SECONDS", "LANGFUSE_FLUSH_TIMEOUT_SECONDS"} {
+	for _, name := range []string{"LANGFUSE_ENABLED", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "LANGFUSE_ENVIRONMENT", "LANGFUSE_SAMPLE_RATE", "LANGFUSE_CAPTURE_CONTENT", "LANGFUSE_CAPTURE_TOOL_CALLS", "LANGFUSE_CAPTURE_REASONING", "LANGFUSE_MAX_CONTENT_BYTES", "LANGFUSE_EXPORT_TIMEOUT_SECONDS", "LANGFUSE_FLUSH_TIMEOUT_SECONDS"} {
 		t.Setenv(name, "")
 	}
 
@@ -18,6 +18,8 @@ func TestLoadFromEnvDefaults(t *testing.T) {
 	assert.Equal(t, DefaultEnvironment, cfg.Environment)
 	assert.Equal(t, DefaultSampleRate, cfg.SampleRate)
 	assert.False(t, cfg.CaptureContent)
+	assert.False(t, cfg.CaptureToolCalls)
+	assert.False(t, cfg.CaptureReasoning)
 	assert.Equal(t, DefaultMaxContentBytes, cfg.MaxContentBytes)
 	assert.Equal(t, DefaultExportTimeoutSec, cfg.ExportTimeoutSec)
 	assert.Equal(t, DefaultFlushTimeoutSec, cfg.FlushTimeoutSec)
@@ -208,4 +210,12 @@ func TestConfigurationErrorsDoNotExposeURLSecrets(t *testing.T) {
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "SECRET_CANARY")
 	}
+}
+
+func TestLoadCaptureFlagsFromEnv(t *testing.T) {
+	t.Setenv("LANGFUSE_CAPTURE_TOOL_CALLS", "true")
+	t.Setenv("LANGFUSE_CAPTURE_REASONING", "true")
+	cfg := LoadFromEnv()
+	assert.True(t, cfg.CaptureToolCalls)
+	assert.True(t, cfg.CaptureReasoning)
 }

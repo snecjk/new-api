@@ -24,6 +24,8 @@ new-api 通过 OpenTelemetry Go SDK + OTLP/HTTP 直连 `LANGFUSE_BASE_URL`，默
 | `LANGFUSE_ENVIRONMENT` | `production` | 部署环境标识，演示可用 `development` |
 | `LANGFUSE_SAMPLE_RATE` | `1` | 有限数，闭区间 `[0,1]`；生产可调整为 `0.1` |
 | `LANGFUSE_CAPTURE_CONTENT` | `false` | 是否捕获输入/输出文本，默认关闭 |
+| `LANGFUSE_CAPTURE_TOOL_CALLS` | `false` | 为 `true` 时把工具调用名称/参数写入 output，仍受字节上限约束 |
+| `LANGFUSE_CAPTURE_REASONING` | `false` | 为 `true` 时把推理文本写入 output，仍受字节上限约束 |
 | `LANGFUSE_MAX_CONTENT_BYTES` | `8192` | 有效范围 `[256, 33554432]`，输入/输出各自上限 |
 | `LANGFUSE_EXPORT_TIMEOUT_SECONDS` | `5` | 有效范围 `[1, 30]` |
 | `LANGFUSE_FLUSH_TIMEOUT_SECONDS` | `5` | 有效范围 `[1, 30]`，退出时 flush 截止时间 |
@@ -120,7 +122,8 @@ LANGFUSE_MAX_CONTENT_BYTES=8192
 - 跳过媒体字节、base64、签名 URL、工具参数、思考内容、任意 metadata。
 - 转发给客户端的输出保持完整，不为捕获累积无限流缓冲。
 - 未支持的 opaque 内容标记 `capture_status=unsupported`，仍输出允许的元数据。
-- 工具调用参数、思考/推理内容和媒体不上传；此类输出标记 `capture_status=partial` 与 `metadata.output_skipped_reason=tool_call|reasoning`，避免把空 output 误认为采集成功。
+- 工具调用参数、思考/推理内容和媒体默认不上传；此类输出标记 `capture_status=partial` 与 `metadata.output_skipped_reason=tool_call|reasoning`，避免把空 output 误认为采集成功。
+- 显式设置 `LANGFUSE_CAPTURE_TOOL_CALLS=true` 时，工具调用以 `[tool_call 名称]` 加参数追加到 output；`LANGFUSE_CAPTURE_REASONING=true` 时推理文本以 `[reasoning]` 追加。两者共享 `LANGFUSE_MAX_CONTENT_BYTES` 预算、UTF-8 截断和截断标记。
 - 输入取自验证后的客户端请求；输出取自主要 OpenAI/Responses/Claude/Gemini 解析器，不复原其他供应商的私有结构。Responses Input 仅对已知消息/文本块做常量空间扫描与有界解码；compact 的 opaque 内容不上传。文本上限同时约束 UTF-8 字节和 JSON 转义后的属性值。
 
 百万 token 长上下文可配置输入、输出各 32 MiB（LANGFUSE_MAX_CONTENT_BYTES=33554432），通用默认仍为 8192。该预算按 UTF-8 和 JSON 转义后的字节计算，token 与字节的换算随分词器和文本变化，并非 32 MiB 固定等于 1M token。使用真实分词器确认的百万 token 文本做完整性验收；超过字节预算仍安全截断。配置仅影响新请求，不回填历史记录。大正文建议导出及退出 flush 超时均为 30 秒。
@@ -173,7 +176,7 @@ HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执�
 
 - 仅设置 `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY`/`LANGFUSE_BASE_URL` 三项官方变量，**不会**自动生成 trace；必须还启用 `LANGFUSE_ENABLED=true` 并完成应用埋点。
 - 安装 Langfuse 官方 agent skill、创建 API Key、启动服务或健康检查成功，**不等同于**已实现追踪，也不能作为实例验收通过的证据。
-- 文本内容会发往 `LANGFUSE_BASE_URL` 指向的实例（Cloud 或自建），默认关闭内容捕获，由操作者显式选择开启。
+- 文本内容会发往 `LANGFUSE_BASE_URL` 指向的实例（Cloud 或自建），默认关闭内容捕获；工具参数和推理正文需分别显式开启，开启后同样进入自由文本范围，操作者需自行评估敏感信息。
 - 在有真实实例验收证据之前，不宣称接入已完成。
 
 ## 12. 可复制请求与验收记录

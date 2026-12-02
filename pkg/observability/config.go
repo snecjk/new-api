@@ -26,6 +26,8 @@ type Config struct {
 	Environment      string
 	SampleRate       float64
 	CaptureContent   bool
+	CaptureToolCalls bool
+	CaptureReasoning bool
 	MaxContentBytes  int
 	ExportTimeoutSec int
 	FlushTimeoutSec  int
@@ -39,6 +41,8 @@ func LoadFromEnv() Config {
 		Environment:      getEnvOrDefaultString("LANGFUSE_ENVIRONMENT", DefaultEnvironment),
 		SampleRate:       getEnvOrDefaultFloat("LANGFUSE_SAMPLE_RATE", DefaultSampleRate),
 		CaptureContent:   getEnvOrDefaultBool("LANGFUSE_CAPTURE_CONTENT", DefaultCaptureContent),
+		CaptureToolCalls: getEnvOrDefaultBool("LANGFUSE_CAPTURE_TOOL_CALLS", DefaultCaptureToolCalls),
+		CaptureReasoning: getEnvOrDefaultBool("LANGFUSE_CAPTURE_REASONING", DefaultCaptureReasoning),
 		MaxContentBytes:  getEnvOrDefaultInt("LANGFUSE_MAX_CONTENT_BYTES", DefaultMaxContentBytes),
 		ExportTimeoutSec: getEnvOrDefaultInt("LANGFUSE_EXPORT_TIMEOUT_SECONDS", DefaultExportTimeoutSec),
 		FlushTimeoutSec:  getEnvOrDefaultInt("LANGFUSE_FLUSH_TIMEOUT_SECONDS", DefaultFlushTimeoutSec),
@@ -194,6 +198,8 @@ const (
 	DefaultEnvironment      = "production"
 	DefaultSampleRate       = 1.0
 	DefaultCaptureContent   = false
+	DefaultCaptureToolCalls = false
+	DefaultCaptureReasoning = false
 	DefaultMaxContentBytes  = 8192
 	DefaultExportTimeoutSec = 5
 	DefaultFlushTimeoutSec  = 5

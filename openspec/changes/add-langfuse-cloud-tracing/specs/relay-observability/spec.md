@@ -142,8 +142,13 @@
 
 #### Scenario: Output excluded by design
 - **WHEN** 模型输出仅包含工具调用、推理内容或非文本媒体
-- **THEN** 不上传工具参数、推理正文或媒体，generation 记录受控的 `output_skipped_reason` 并标记 `capture_status=partial`
+- **THEN** 默认不上传工具参数、推理正文或媒体，generation 记录受控的 `output_skipped_reason` 并标记 `capture_status=partial`
 - **AND** 不把空 output 误报为正文采集成功
+
+#### Scenario: Opt-in tool and reasoning capture
+- **WHEN** 操作者显式设置 `LANGFUSE_CAPTURE_TOOL_CALLS=true` 或 `LANGFUSE_CAPTURE_REASONING=true`
+- **THEN** 对应内容写入有界 output，并受同一 UTF-8/JSON 字节预算、截断标记和 sampling 约束
+- **AND** 默认 `false` 时仍只标记 `output_skipped_reason`，不上传工具参数或推理正文
 
 #### Scenario: Unsupported or multimodal payload
 - **WHEN** 输入或输出包含二进制、base64、签名 URL 或未支持的原始结构

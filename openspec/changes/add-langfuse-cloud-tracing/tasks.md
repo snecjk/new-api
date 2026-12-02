@@ -59,3 +59,10 @@
 - [x] 8.2 请求解析成功后立即在根 span 捕获输入；错误结束时仍以最后一次 attempt 的快照完成根，保留输入/输出。测试覆盖预尝试拒绝（无 generation）与尝试后错误。
 - [x] 8.3 工具调用、推理及非文本输出不上传，但标记 `capture_status=partial` 与受控的 `metadata.output_skipped_reason`，避免空 output 被误认为采集成功；测试覆盖标记且不泄露工具参数/推理正文。
 - [x] 8.4 同步 spec/design/docs；通过 `go test -race ./pkg/observability`、controller/relay 相关测试、根模块构建、`relaykit` 独立构建、OpenSpec strict 校验与 diff 空白检查。
+
+## 9. 工具调用与推理正文可选采集（用户追加）
+
+- [x] 9.1 新增 `LANGFUSE_CAPTURE_TOOL_CALLS` / `LANGFUSE_CAPTURE_REASONING`（默认 false），接入 Config、RootSpanStart 和 controller。
+- [x] 9.2 在 OpenAI、Claude、Gemini、Responses 的流式与非流式解析点采集工具名称/参数和推理文本；开启时不再标记 `output_skipped_reason`，关闭时保持原标记。
+- [x] 9.3 测试覆盖默认关闭标记、开启后 output 含工具参数/推理文本且不带 skip 标记、配置解析。
+- [x] 9.4 同步 `.env.example`、compose、docs、spec/design；运行 observability/controller/relay 测试、构建与 strict 校验。
