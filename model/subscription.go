@@ -1365,8 +1365,11 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 			if err := tx.Where("id = ?", existing.UserSubscriptionId).First(&sub).Error; err != nil {
 				return err
 			}
+			// 只读套餐当前配置（含 billing_group），不加行锁：套餐行被每个计费事务
+			// FOR UPDATE 会串行化同一套餐下的所有用户请求，也带来跨事务加锁顺序死锁风险。
+			// 套餐配置不参与金额运算，无锁读取最新已提交值即可。
 			var plan SubscriptionPlan
-			if err := lockForUpdate(tx).Where("id = ?", sub.PlanId).First(&plan).Error; err != nil {
+			if err := tx.Where("id = ?", sub.PlanId).First(&plan).Error; err != nil {
 				return err
 			}
 			if plan.BillingGroup != "" && plan.BillingGroup != group {
@@ -1394,7 +1397,7 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 		for _, candidate := range subs {
 			sub := candidate
 			var plan SubscriptionPlan
-			if err := lockForUpdate(tx).Where("id = ?", sub.PlanId).First(&plan).Error; err != nil {
+			if err := tx.Where("id = ?", sub.PlanId).First(&plan).Error; err != nil {
 				return err
 			}
 			if plan.BillingGroup != "" && plan.BillingGroup != group {
