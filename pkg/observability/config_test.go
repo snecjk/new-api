@@ -86,16 +86,18 @@ func TestConfigValidateInvalidURLs(t *testing.T) {
 
 func validConfig() Config {
 	return Config{
-		Enabled:          true,
-		PublicKey:        "pk-lf-valid",
-		SecretKey:        "sk-lf-valid",
-		BaseURL:          DefaultBaseURL,
-		SampleRate:       1.0,
-		MaxContentBytes:  DefaultMaxContentBytes,
-		Gzip:             DefaultGzip,
-		ExportBatchSize:  DefaultExportBatchSize,
-		ExportTimeoutSec: DefaultExportTimeoutSec,
-		FlushTimeoutSec:  DefaultFlushTimeoutSec,
+		Enabled:            true,
+		PublicKey:          "pk-lf-valid",
+		SecretKey:          "sk-lf-valid",
+		BaseURL:            DefaultBaseURL,
+		SampleRate:         1.0,
+		MaxContentBytes:    DefaultMaxContentBytes,
+		Gzip:               DefaultGzip,
+		ExportBatchSize:    DefaultExportBatchSize,
+		ExportTimeoutSec:   DefaultExportTimeoutSec,
+		FlushTimeoutSec:    DefaultFlushTimeoutSec,
+		SessionStrategy:    DefaultSessionStrategy,
+		SessionIdleMinutes: DefaultSessionIdleMinutes,
 	}
 }
 
@@ -244,4 +246,82 @@ func TestLoadCaptureFlagsFromEnv(t *testing.T) {
 	cfg := LoadFromEnv()
 	assert.True(t, cfg.CaptureToolCalls)
 	assert.True(t, cfg.CaptureReasoning)
+}
+
+func TestConfigValidateSessionSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		set     func(*Config)
+		wantErr bool
+	}{
+		{"auto strategy", func(c *Config) { c.SessionStrategy = SessionStrategyAuto }, false},
+		{"idle strategy", func(c *Config) { c.SessionStrategy = SessionStrategyIdle }, false},
+		{"header strategy", func(c *Config) { c.SessionStrategy = SessionStrategyHeader }, false},
+		{"unknown strategy", func(c *Config) { c.SessionStrategy = "unknown" }, true},
+		{"zero idle minutes", func(c *Config) { c.SessionIdleMinutes = 0 }, true},
+		{"negative idle minutes", func(c *Config) { c.SessionIdleMinutes = -1 }, true},
+		{"max idle minutes", func(c *Config) { c.SessionIdleMinutes = MaxSessionIdleMinutes }, false},
+		{"too many idle minutes", func(c *Config) { c.SessionIdleMinutes = MaxSessionIdleMinutes + 1 }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.SessionIdleMinutes = DefaultSessionIdleMinutes
+			tc.set(&cfg)
+			err := cfg.Validate()
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestLoadFromEnvSessionDefaults(t *testing.T) {
+	t.Setenv("LANGFUSE_SESSION_STRATEGY", "")
+	t.Setenv("LANGFUSE_SESSION_IDLE_MINUTES", "")
+	cfg := LoadFromEnv()
+	assert.Equal(t, DefaultSessionStrategy, cfg.SessionStrategy)
+	assert.Equal(t, DefaultSessionIdleMinutes, cfg.SessionIdleMinutes)
+
+	t.Setenv("LANGFUSE_SESSION_STRATEGY", SessionStrategyIdle)
+	t.Setenv("LANGFUSE_SESSION_IDLE_MINUTES", "5")
+	cfg = LoadFromEnv()
+	assert.Equal(t, SessionStrategyIdle, cfg.SessionStrategy)
+	assert.Equal(t, 5, cfg.SessionIdleMinutes)
+}
+
+func TestConfigValidateModelNameSource(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		source  string
+		wantErr bool
+	}{
+		{"origin", ModelNameSourceOrigin, false},
+		{"upstream", ModelNameSourceUpstream, false},
+		{"empty defaults upstream", "", false},
+		{"unknown", "vendor", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			cfg.ModelNameSource = tc.source
+			err := cfg.Validate()
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestLoadFromEnvModelNameSource(t *testing.T) {
+	t.Setenv("LANGFUSE_MODEL_NAME_SOURCE", "")
+	cfg := LoadFromEnv()
+	assert.Equal(t, DefaultModelNameSource, cfg.ModelNameSource)
+	assert.Equal(t, ModelNameSourceOrigin, DefaultModelNameSource)
+
+	t.Setenv("LANGFUSE_MODEL_NAME_SOURCE", ModelNameSourceUpstream)
+	cfg = LoadFromEnv()
+	assert.Equal(t, ModelNameSourceUpstream, cfg.ModelNameSource)
 }

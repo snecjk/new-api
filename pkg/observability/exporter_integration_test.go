@@ -598,7 +598,9 @@ func TestOTLPSessionAttributeOnRootAndGeneration(t *testing.T) {
 	ctx, root := StartRootSpan(exp.Tracer("test"), context.Background(), RootSpanStart{
 		RequestID: "session-fixture",
 		SessionID: SelectSessionHeader(header.Get),
+		UserAgent: "fixture-agent/1.0",
 	})
+	root.SetUser(42)
 	a := BeginAttempt(ctx, exp.Tracer("test"), GenSpanStart{}, nil)
 	require.NotNil(t, a)
 	a.End(false, "", false, nil)
@@ -619,10 +621,14 @@ func TestOTLPSessionAttributeOnRootAndGeneration(t *testing.T) {
 					exported++
 					names[span.Name] = true
 					values := map[string]string{}
+					intValues := map[string]int64{}
 					for _, attr := range span.Attributes {
 						values[attr.Key] = attr.Value.GetStringValue()
+						intValues[attr.Key] = attr.Value.GetIntValue()
 					}
 					assert.Equal(t, "conv-otlp", values[AttrSessionID], "span %q must carry the request header session id", span.Name)
+					assert.EqualValues(t, 42, intValues[AttrUserID], "span %q must carry the authenticated user", span.Name)
+					assert.Equal(t, "fixture-agent/1.0", values[AttrUserAgent], "span %q must carry the user agent", span.Name)
 				}
 			}
 		}

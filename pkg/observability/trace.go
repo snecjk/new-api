@@ -3,6 +3,7 @@ package observability
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -25,6 +26,11 @@ const (
 	AttrCompletionStart = "langfuse.observation.completion_start_time"
 	AttrCaptureStatus   = "langfuse.observation.capture_status"
 	AttrSessionID       = "langfuse.session.id"
+	AttrUserID          = "langfuse.user.id"
+	AttrUserAgent       = AttrMetadata + ".user_agent"
+
+	ModelNameSourceOrigin   = "origin"
+	ModelNameSourceUpstream = "upstream"
 
 	// 受控元数据子键（不含秘密或自由文本）
 	MetaRequestID     = "request_id"
@@ -72,6 +78,7 @@ type RootSpanStart struct {
 	CaptureReasoning bool
 	MaxContentBytes  int
 	SessionID        string
+	UserAgent        string
 }
 
 // GenSpanStart 是创建子 generation span 所需的最小信息。
@@ -85,14 +92,18 @@ type GenSpanStart struct {
 
 // RootSpan 是一次被采样的 relay 请求的根 observation（type=span）。
 type RootSpan struct {
-	originModel  string
-	span         trace.Span
-	ctx          context.Context
-	start        RootSpanStart
-	tracer       trace.Tracer
-	input        *TextCapture
-	inputSkipped bool
-	sessionID    string
+	originModel   string
+	span          trace.Span
+	ctx           context.Context
+	start         RootSpanStart
+	tracer        trace.Tracer
+	input         *TextCapture
+	inputSkipped  bool
+	sessionID     string
+	sessionLocked bool
+	userID        int
+	userAgent     string
+	modelSource   string
 }
 
 // StartRootSpan 在 relay 入口创建根 span，采样决策由 OTEL SDK 在根创建时一次性做出，
@@ -114,14 +125,19 @@ func StartRootSpan(tracer trace.Tracer, ctx context.Context, start RootSpanStart
 		attrs = append(attrs, attribute.Bool(AttrMetadata+"."+"is_stream", true))
 	}
 	sessionID := normalizeSessionID(start.SessionID)
+	sessionLocked := strings.TrimSpace(start.SessionID) != ""
 	if sessionID != "" {
 		attrs = append(attrs, attribute.String(AttrSessionID, sessionID))
+	}
+	userAgent := sanitizeUserAgent(start.UserAgent)
+	if userAgent != "" {
+		attrs = append(attrs, attribute.String(AttrUserAgent, userAgent))
 	}
 	ctx, span := tracer.Start(ctx, OpRoot,
 		trace.WithAttributes(attrs...),
 		trace.WithNewRoot(),
 	)
-	root := &RootSpan{span: span, ctx: ctx, start: start, tracer: tracer, sessionID: sessionID}
+	root := &RootSpan{span: span, ctx: ctx, start: start, tracer: tracer, sessionID: sessionID, sessionLocked: sessionLocked, userAgent: userAgent, modelSource: GlobalConfig().ModelNameSource}
 	if start.CaptureContent {
 		root.input = NewTextCapture(true, start.MaxContentBytes)
 	}
@@ -196,13 +212,22 @@ func StartGeneration(tracer trace.Tracer, ctx context.Context, start GenSpanStar
 		attribute.String(AttrMetadata+"."+MetaProtocol, start.Protocol),
 	}
 	if start.UpstreamModel != "" {
-		attrs = append(attrs, attribute.String(AttrMetadata+"."+MetaUpstreamModel, start.UpstreamModel), attribute.String(AttrModel, start.UpstreamModel))
+		attrs = append(attrs, attribute.String(AttrMetadata+"."+MetaUpstreamModel, start.UpstreamModel))
+	}
+	if modelName := displayModelName(root.modelSource, start.OriginModel, start.UpstreamModel); modelName != "" {
+		attrs = append(attrs, attribute.String(AttrModel, modelName))
 	}
 	if start.ChannelID != 0 {
 		attrs = append(attrs, attribute.Int(AttrMetadata+"."+MetaChannelID, start.ChannelID))
 	}
 	if root.sessionID != "" {
 		attrs = append(attrs, attribute.String(AttrSessionID, root.sessionID))
+	}
+	if root.userID > 0 {
+		attrs = append(attrs, attribute.Int(AttrUserID, root.userID))
+	}
+	if root.userAgent != "" {
+		attrs = append(attrs, attribute.String(AttrUserAgent, root.userAgent))
 	}
 	ctx, span := tracer.Start(ctx, OpGeneration,
 		trace.WithAttributes(attrs...),
@@ -291,10 +316,23 @@ func classifyError(err error) string {
 
 // SetRootModel 更新根 span 的上游模型名（在模型映射完成后调用）。
 func (r *RootSpan) SetModel(upstreamModel string) {
-	if r == nil || r.span == nil || upstreamModel == "" {
+	if r == nil || r.span == nil {
 		return
 	}
-	r.span.SetAttributes(attribute.String(AttrModel, upstreamModel))
+	modelName := displayModelName(r.modelSource, r.originModel, upstreamModel)
+	if modelName == "" {
+		return
+	}
+	r.span.SetAttributes(attribute.String(AttrModel, modelName))
+}
+
+// displayModelName selects the value for langfuse.observation.model.name.
+// The upstream name remains available in metadata.upstream_model.
+func displayModelName(source, origin, upstream string) string {
+	if source == ModelNameSourceOrigin && origin != "" {
+		return origin
+	}
+	return upstream
 }
 
 // SetRootUsage 将 usage 记录到根 span 的 metadata（供筛选，不重复累计）。
@@ -380,6 +418,37 @@ func (r *RootSpan) SetEndReason(endReason string, firstResponseMs int64) {
 		attrs = append(attrs, attribute.Int64("langfuse.observation.metadata.first_response_ms", firstResponseMs))
 	}
 	r.span.SetAttributes(attrs...)
+}
+
+// SessionLocked reports whether the caller supplied a session header candidate.
+func (r *RootSpan) SessionLocked() bool {
+	if r == nil {
+		return false
+	}
+	return r.sessionLocked
+}
+
+// SetSessionID appends a derived session identifier. Explicit header candidates
+// (valid or invalid) lock the session, so automatic grouping never overrides them.
+func (r *RootSpan) SetSessionID(raw string) {
+	if r == nil || r.span == nil || r.sessionLocked {
+		return
+	}
+	sessionID := normalizeSessionID(raw)
+	if sessionID == "" {
+		return
+	}
+	r.sessionID = sessionID
+	r.span.SetAttributes(attribute.String(AttrSessionID, sessionID))
+}
+
+// SetUser records the authenticated user identifier for the root and future generations.
+func (r *RootSpan) SetUser(userID int) {
+	if r == nil || r.span == nil || userID <= 0 {
+		return
+	}
+	r.userID = userID
+	r.span.SetAttributes(attribute.Int(AttrUserID, userID))
 }
 
 type rootContextKey struct{}

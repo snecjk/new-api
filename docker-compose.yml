@@ -41,6 +41,9 @@ services:
       - LANGFUSE_EXPORT_BATCH_SIZE=${LANGFUSE_EXPORT_BATCH_SIZE:-32}
       - LANGFUSE_EXPORT_TIMEOUT_SECONDS=${LANGFUSE_EXPORT_TIMEOUT_SECONDS:-30}
       - LANGFUSE_FLUSH_TIMEOUT_SECONDS=${LANGFUSE_FLUSH_TIMEOUT_SECONDS:-5}
+      - LANGFUSE_SESSION_STRATEGY=${LANGFUSE_SESSION_STRATEGY:-auto}
+      - LANGFUSE_SESSION_IDLE_MINUTES=${LANGFUSE_SESSION_IDLE_MINUTES:-30}
+      - LANGFUSE_MODEL_NAME_SOURCE=${LANGFUSE_MODEL_NAME_SOURCE:-origin}
 #      - SQL_DSN=postgresql://root:123456@postgres:5432/new-api # ⚠️ IMPORTANT: Change the password in production!
       - SQL_DSN=root:622851Tt.@tcp(mysql:3306)/new-api  # Point to the mysql service
 #      - LOG_SQL_DSN=postgresql://root:123456@postgres:5432/new-api-log # OPTIONAL: If you want a separate database for logging, uncomment and set this

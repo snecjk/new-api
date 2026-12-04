@@ -10,16 +10,18 @@ import (
 
 func TestExporterCreatedWithValidConfig(t *testing.T) {
 	cfg := Config{
-		Enabled:          true,
-		PublicKey:        "pk-lf-test",
-		SecretKey:        "sk-lf-test",
-		BaseURL:          DefaultBaseURL,
-		SampleRate:       1.0,
-		Gzip:             DefaultGzip,
-		ExportBatchSize:  DefaultExportBatchSize,
-		ExportTimeoutSec: DefaultExportTimeoutSec,
-		FlushTimeoutSec:  5,
-		MaxContentBytes:  8192,
+		Enabled:            true,
+		PublicKey:          "pk-lf-test",
+		SecretKey:          "sk-lf-test",
+		BaseURL:            DefaultBaseURL,
+		SampleRate:         1.0,
+		Gzip:               DefaultGzip,
+		ExportBatchSize:    DefaultExportBatchSize,
+		ExportTimeoutSec:   DefaultExportTimeoutSec,
+		FlushTimeoutSec:    5,
+		MaxContentBytes:    8192,
+		SessionStrategy:    DefaultSessionStrategy,
+		SessionIdleMinutes: DefaultSessionIdleMinutes,
 	}
 	exp, err := New(cfg)
 	require.NoError(t, err)
@@ -82,16 +84,18 @@ func TestGlobalTracerNoop(t *testing.T) {
 
 func TestSetGlobalExporter(t *testing.T) {
 	cfg := Config{
-		Enabled:          true,
-		PublicKey:        "pk-lf-test",
-		SecretKey:        "sk-lf-test",
-		BaseURL:          DefaultBaseURL,
-		SampleRate:       1.0,
-		Gzip:             DefaultGzip,
-		ExportBatchSize:  DefaultExportBatchSize,
-		ExportTimeoutSec: DefaultExportTimeoutSec,
-		FlushTimeoutSec:  5,
-		MaxContentBytes:  8192,
+		Enabled:            true,
+		PublicKey:          "pk-lf-test",
+		SecretKey:          "sk-lf-test",
+		BaseURL:            DefaultBaseURL,
+		SampleRate:         1.0,
+		Gzip:               DefaultGzip,
+		ExportBatchSize:    DefaultExportBatchSize,
+		ExportTimeoutSec:   DefaultExportTimeoutSec,
+		FlushTimeoutSec:    5,
+		MaxContentBytes:    8192,
+		SessionStrategy:    DefaultSessionStrategy,
+		SessionIdleMinutes: DefaultSessionIdleMinutes,
 	}
 	exp, err := New(cfg)
 	require.NoError(t, err)

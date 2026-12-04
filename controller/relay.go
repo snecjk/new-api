@@ -96,6 +96,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				MaxContentBytes:  observability.GlobalConfig().MaxContentBytes,
 				Environment:      observability.GlobalEnvironment(),
 				SessionID:        observability.SelectSessionHeader(c.GetHeader),
+				UserAgent:        c.Request.UserAgent(),
 			})
 		if rootSpan != nil {
 			c.Request = c.Request.WithContext(ctx)
@@ -172,6 +173,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 
 	rootSpan.SetRequestMetadata(relayInfo.OriginModelName, relayInfo.IsStream)
+	if rootSpan != nil {
+		rootSpan.SetUser(relayInfo.UserId)
+		rootSpan.SetSessionID(observability.AutoSessionID(observability.GlobalConfig(), relayInfo.Request, relayInfo.UserId))
+	}
 	needSensitiveCheck := setting.ShouldCheckPromptSensitive()
 	needCountToken := constant.CountToken
 	// Avoid building huge CombineText (strings.Join) when token counting and sensitive check are both disabled.

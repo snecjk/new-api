@@ -19,37 +19,43 @@ import (
 
 // Langfuse 云端追踪配置。全部来自部署环境变量，程序不内置任何密钥默认值。
 type Config struct {
-	Enabled          bool
-	PublicKey        string
-	SecretKey        string
-	BaseURL          string
-	Environment      string
-	SampleRate       float64
-	CaptureContent   bool
-	CaptureToolCalls bool
-	CaptureReasoning bool
-	MaxContentBytes  int
-	Gzip             bool
-	ExportBatchSize  int
-	ExportTimeoutSec int
-	FlushTimeoutSec  int
+	Enabled            bool
+	PublicKey          string
+	SecretKey          string
+	BaseURL            string
+	Environment        string
+	SampleRate         float64
+	CaptureContent     bool
+	CaptureToolCalls   bool
+	CaptureReasoning   bool
+	MaxContentBytes    int
+	Gzip               bool
+	ExportBatchSize    int
+	ExportTimeoutSec   int
+	FlushTimeoutSec    int
+	SessionStrategy    string
+	SessionIdleMinutes int
+	ModelNameSource    string
 }
 
 // 从环境变量加载配置。启用开关为 false 时不校验密钥与地址，直接返回禁用配置。
 func LoadFromEnv() Config {
 	cfg := Config{
-		Enabled:          getEnvOrDefaultBool("LANGFUSE_ENABLED", false),
-		BaseURL:          getEnvOrDefaultString("LANGFUSE_BASE_URL", DefaultBaseURL),
-		Environment:      getEnvOrDefaultString("LANGFUSE_ENVIRONMENT", DefaultEnvironment),
-		SampleRate:       getEnvOrDefaultFloat("LANGFUSE_SAMPLE_RATE", DefaultSampleRate),
-		CaptureContent:   getEnvOrDefaultBool("LANGFUSE_CAPTURE_CONTENT", DefaultCaptureContent),
-		CaptureToolCalls: getEnvOrDefaultBool("LANGFUSE_CAPTURE_TOOL_CALLS", DefaultCaptureToolCalls),
-		CaptureReasoning: getEnvOrDefaultBool("LANGFUSE_CAPTURE_REASONING", DefaultCaptureReasoning),
-		MaxContentBytes:  getEnvOrDefaultInt("LANGFUSE_MAX_CONTENT_BYTES", DefaultMaxContentBytes),
-		Gzip:             getEnvOrDefaultBool("LANGFUSE_GZIP", DefaultGzip),
-		ExportBatchSize:  getEnvOrDefaultInt("LANGFUSE_EXPORT_BATCH_SIZE", DefaultExportBatchSize),
-		ExportTimeoutSec: getEnvOrDefaultInt("LANGFUSE_EXPORT_TIMEOUT_SECONDS", DefaultExportTimeoutSec),
-		FlushTimeoutSec:  getEnvOrDefaultInt("LANGFUSE_FLUSH_TIMEOUT_SECONDS", DefaultFlushTimeoutSec),
+		Enabled:            getEnvOrDefaultBool("LANGFUSE_ENABLED", false),
+		BaseURL:            getEnvOrDefaultString("LANGFUSE_BASE_URL", DefaultBaseURL),
+		Environment:        getEnvOrDefaultString("LANGFUSE_ENVIRONMENT", DefaultEnvironment),
+		SampleRate:         getEnvOrDefaultFloat("LANGFUSE_SAMPLE_RATE", DefaultSampleRate),
+		CaptureContent:     getEnvOrDefaultBool("LANGFUSE_CAPTURE_CONTENT", DefaultCaptureContent),
+		CaptureToolCalls:   getEnvOrDefaultBool("LANGFUSE_CAPTURE_TOOL_CALLS", DefaultCaptureToolCalls),
+		CaptureReasoning:   getEnvOrDefaultBool("LANGFUSE_CAPTURE_REASONING", DefaultCaptureReasoning),
+		MaxContentBytes:    getEnvOrDefaultInt("LANGFUSE_MAX_CONTENT_BYTES", DefaultMaxContentBytes),
+		Gzip:               getEnvOrDefaultBool("LANGFUSE_GZIP", DefaultGzip),
+		ExportBatchSize:    getEnvOrDefaultInt("LANGFUSE_EXPORT_BATCH_SIZE", DefaultExportBatchSize),
+		ExportTimeoutSec:   getEnvOrDefaultInt("LANGFUSE_EXPORT_TIMEOUT_SECONDS", DefaultExportTimeoutSec),
+		FlushTimeoutSec:    getEnvOrDefaultInt("LANGFUSE_FLUSH_TIMEOUT_SECONDS", DefaultFlushTimeoutSec),
+		SessionStrategy:    getEnvOrDefaultString("LANGFUSE_SESSION_STRATEGY", DefaultSessionStrategy),
+		SessionIdleMinutes: getEnvOrDefaultInt("LANGFUSE_SESSION_IDLE_MINUTES", DefaultSessionIdleMinutes),
+		ModelNameSource:    getEnvOrDefaultString("LANGFUSE_MODEL_NAME_SOURCE", DefaultModelNameSource),
 	}
 	cfg.PublicKey = strings.TrimSpace(os.Getenv("LANGFUSE_PUBLIC_KEY"))
 	cfg.SecretKey = strings.TrimSpace(os.Getenv("LANGFUSE_SECRET_KEY"))
@@ -90,6 +96,19 @@ func (c Config) Validate() error {
 	}
 	if c.FlushTimeoutSec < 1 || c.FlushTimeoutSec > 30 {
 		return fmt.Errorf("langfuse: LANGFUSE_FLUSH_TIMEOUT_SECONDS must be in [1,30], got %d", c.FlushTimeoutSec)
+	}
+	switch c.SessionStrategy {
+	case SessionStrategyAuto, SessionStrategyIdle, SessionStrategyHeader:
+	default:
+		return fmt.Errorf("langfuse: LANGFUSE_SESSION_STRATEGY must be one of auto, idle, header, got %q", c.SessionStrategy)
+	}
+	if c.SessionIdleMinutes < MinSessionIdleMinutes || c.SessionIdleMinutes > MaxSessionIdleMinutes {
+		return fmt.Errorf("langfuse: LANGFUSE_SESSION_IDLE_MINUTES must be in [%d,%d], got %d", MinSessionIdleMinutes, MaxSessionIdleMinutes, c.SessionIdleMinutes)
+	}
+	switch c.ModelNameSource {
+	case "", ModelNameSourceOrigin, ModelNameSourceUpstream:
+	default:
+		return fmt.Errorf("langfuse: LANGFUSE_MODEL_NAME_SOURCE must be one of origin, upstream, got %q", c.ModelNameSource)
 	}
 	return nil
 }
@@ -201,17 +220,21 @@ func ConstantTimeCompare(a, b string) bool {
 }
 
 const (
-	DefaultBaseURL          = "https://us.cloud.langfuse.com"
-	DefaultEnvironment      = "production"
-	DefaultSampleRate       = 1.0
-	DefaultCaptureContent   = false
-	DefaultCaptureToolCalls = false
-	DefaultCaptureReasoning = false
-	DefaultMaxContentBytes  = 8192
-	DefaultGzip             = true
-	DefaultExportBatchSize  = 32
-	DefaultExportTimeoutSec = 30
-	DefaultFlushTimeoutSec  = 5
+	DefaultBaseURL            = "https://us.cloud.langfuse.com"
+	DefaultEnvironment        = "production"
+	DefaultSampleRate         = 1.0
+	DefaultCaptureContent     = false
+	DefaultCaptureToolCalls   = false
+	DefaultCaptureReasoning   = false
+	DefaultMaxContentBytes    = 8192
+	DefaultGzip               = true
+	DefaultExportBatchSize    = 32
+	DefaultExportTimeoutSec   = 30
+	DefaultFlushTimeoutSec    = 5
+	DefaultSessionIdleMinutes = 30
+	DefaultModelNameSource    = ModelNameSourceOrigin
+	MinSessionIdleMinutes     = 1
+	MaxSessionIdleMinutes     = 1440
 
 	IngestionPath      = "/api/public/otel/v1/traces"
 	IngestionVersion   = "4"

@@ -113,7 +113,44 @@ curl -sS -H "Authorization: Bearer $NEW_API_TOKEN" \
   -d "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Reply hello\"}]}"
 ```
 
+#### 无请求头时的自动分组
+
+调用方不发送会话头时，按 `LANGFUSE_SESSION_STRATEGY` 自动生成：
+
+```text
+有效显式头        -> 原样使用
+非法显式头        -> 不生成会话（抑制自动分组）
+无显式头:
+  auto   (默认)   -> 首条用户消息指纹 -> 无法提取时用户活动间隔
+  idle            -> 用户活动间隔
+  header          -> 不生成会话（与启用自动分组前一致）
+```
+
+| 变量 | 默认 | 约束与行为 |
+| --- | --- | --- |
+| `LANGFUSE_SESSION_STRATEGY` | `auto` | `auto` / `idle` / `header`；非法值使追踪配置校验失败 |
+| `LANGFUSE_SESSION_IDLE_MINUTES` | `30` | 1..1440；同一用户在该窗口内的请求复用同一会话 |
+
+指纹（A）对「网关用户 ID + 请求体 `user`/`metadata.user_id`（若有）+ 首条 role=user 消息文本」做 HMAC-SHA256，取前 16 字节输出 `auto-<hex>`。文本只取前 4096 字节参与哈希，原文不导出、不写日志。支持的协议为 OpenAI Chat Completions、Responses、Claude Messages 与 Gemini 文本生成；图片、音频、embedding、rerank、任务和 Realtime 不产生自动会话。HMAC 密钥使用 `LANGFUSE_SECRET_KEY`，轮换密钥会重新计算新请求的自动会话 ID，旧会话保留。
+
+活动间隔（B）按用户维护 Redis 键 `langfuse:session:idle:<命名空间>:<用户ID>`，TTL 即空闲分钟数，每次请求续期。Redis 未启用或读写失败时退化为进程内状态；多实例需要共享 Redis 才能保持稳定。Redis 操作有 200ms 上限，失败只导致本次 trace 缺少会话属性，不影响请求、计费或重试。
+
+根 span 与每个 generation 还会写入：
+
+- `langfuse.user.id` = 已鉴权网关用户 ID（大于 0 时）
+- `langfuse.observation.metadata.user_agent` = 请求 User-Agent，去控制字符并截断到 200 字节
+
+已知边界：`auto` 依赖客户端每轮发送完整历史；只发送最新一条消息的客户端会一轮一会话，此时改用 `idle`。同一用户以相同开场白开始的两段对话会合并；首条 user 消息含动态时间戳时会拆分。`user_agent` 是客户端可控文本，只用于识别来源，不参与分组。
+
 ## 5. 模型与 usage 映射
+
+`langfuse.observation.model.name` 决定 Langfuse 表格中的 "Provided Model Name" 列，取值由 `LANGFUSE_MODEL_NAME_SOURCE` 控制：
+
+- `origin`（默认）：客户端请求的模型名（`RelayInfo.OriginModelName`，例如 `deepseek-v4.1-flash`）。
+- `upstream`：渠道模型映射后实际发送上游的名字（例如 `SCNet-Max`）。
+
+未设置时按 `origin` 处理；`metadata.origin_model` 与 `metadata.upstream_model` 始终分别保留原始名和上游名。Langfuse 的模型识别与成本估算使用该列的值，选择 `origin` 时若 Langfuse 中没有同名模型定义，`Cost ($)` 会保持为空。
+
 
 | 字段 | 处理方式 |
 |------|---------|
@@ -196,7 +233,7 @@ HTTP 排空结束后，以独立 `LANGFUSE_FLUSH_TIMEOUT_SECONDS` 上下文执�
 
 ## 10. 回滚
 
-只需将 `LANGFUSE_ENABLED` 设为 `false` 并重启/滚动实例，不需回滚数据库。开关不支持首期热更新。
+只需将 `LANGFUSE_ENABLED` 设为 `false` 并重启/滚动实例，不需回滚数据库。开关不支持首期热更新。若只想关闭自动会话、保留显式请求头，设置 `LANGFUSE_SESSION_STRATEGY=header` 后重启。
 
 ## 11. 注意事项
 
