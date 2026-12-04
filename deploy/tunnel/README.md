@@ -218,4 +218,5 @@ sudo bash deploy-cloudflare-tunnel.sh stop
 同仓库另有两套部署方式，按场景选用：
 
 - [`deploy/china/`](../china/) — 大陆已备案服务器，Caddy 直接 HTTPS 反代
-- [`deploy/overseas/`](../overseas/) — 海外节点 + 国内 MySQL/Redis
+- [`deploy/overseas/`](../overseas/) — 东京节点（Ubuntu）+ 国内 MySQL/Redis
+- [`deploy/hongkong/`](../hongkong/) — 香港节点（Alibaba Cloud Linux 3）+ 国内 MySQL/Redis
