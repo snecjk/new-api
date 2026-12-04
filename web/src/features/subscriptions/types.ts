@@ -52,6 +52,7 @@ export const subscriptionPlanSchema = z.object({
   rpm_limit: z.number().optional(),
   rpm_tiers: z.array(subscriptionRPMTierSchema).nullable().optional(),
   upgrade_group: z.string().optional(),
+  billing_group: z.string().optional(),
   downgrade_group: z.string().optional(),
   stripe_price_id: z.string().optional(),
   creem_product_id: z.string().optional(),

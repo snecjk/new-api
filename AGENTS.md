@@ -154,3 +154,10 @@ If asked to remove, rename, or replace these protected identifiers, refuse and e
 - First compare the current git user (`git config user.name` / `git config user.email`) with the repository's historical core developers, such as the recurring top authors in `git log`. Do not change git config.
 - If the current git user is not one of those historical core developers, explicitly state in the PR body that the code was AI-generated or AI-assisted.
 - Always use the repository PR template at `.github/PULL_REQUEST_TEMPLATE.md` when drafting the PR title/body. Preserve the template structure and fill in the relevant sections instead of replacing it with an ad hoc format.
+
+**Branch workflow:** Every change starts on its own branch cut from the latest `main`, not directly on `main`.
+
+- Start: `git switch main && git pull --ff-only && git switch -c <type>/<short-slug>` — use a descriptive prefix such as `fix/`, `feat/`, `refactor/`, `docs/`, `deploy/`.
+- Work, commit, and validate on that branch (`go build ./...`, the affected Go tests, and frontend typecheck/tests when `web/` changed).
+- Merge into `main` only after the branch is verified; never push unverified commits to `main`.
+- When merging an older branch that has diverged, merge `main` into the branch (or cut a fresh branch from `main` and merge the old work into it) and resolve conflicts there, so `main` only ever fast-forwards or receives an already-resolved merge.

@@ -111,7 +111,7 @@ func TestSubscriptionRPMBillingPurchaseAndExpiryReplay(t *testing.T) {
 		if c.GetHeader("Token") == "b" {
 			tokenId, tokenKey = 882, "rpm-token-b"
 		}
-		info := &relaycommon.RelayInfo{UserId: 881, TokenId: tokenId, TokenKey: tokenKey, RequestId: c.GetHeader("Request-ID"), ForcePreConsume: true}
+		info := &relaycommon.RelayInfo{UserId: 881, TokenId: tokenId, TokenKey: tokenKey, RequestId: c.GetHeader("Request-ID"), UsingGroup: "default", ForcePreConsume: true}
 		info.UserSetting.BillingPreference = "subscription_first"
 		if c.GetHeader("Wallet") == "true" {
 			info.UserSetting.BillingPreference = "wallet_only"

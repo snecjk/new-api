@@ -46,6 +46,7 @@ import {
   paySubscriptionBalance,
 } from '../../api'
 import { formatDuration, formatResetPeriod } from '../../lib'
+import { subscriptionBillingGroupLabel } from '../../lib/billing-group'
 import type { PlanRecord } from '../../types'
 
 interface PaymentMethod {
@@ -337,6 +338,16 @@ export function SubscriptionPurchaseDialog(
               {quotaDisplay}
             </span>
           </div>
+          {!props.rpmPurchase && (
+            <div className='flex items-center justify-between'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Subscription Billing Group')}
+              </span>
+              <span className='text-sm'>
+                {subscriptionBillingGroupLabel(plan.billing_group, t)}
+              </span>
+            </div>
+          )}
           {!props.rpmPurchase && plan.upgrade_group && (
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-sm'>
