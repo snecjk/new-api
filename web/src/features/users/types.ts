@@ -62,8 +62,22 @@ export const userSchema = z.object({
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
     .optional(),
+  active_subscriptions: z
+    .array(
+      z.object({
+        subscription_id: z.number(),
+        plan_id: z.number(),
+        title: z.string(),
+        price_amount: z.number(),
+        end_time: z.number().optional(),
+      })
+    )
+    .optional(),
 })
 export type User = z.infer<typeof userSchema>
+export type UserActiveSubscription = NonNullable<
+  User['active_subscriptions']
+>[number]
 
 export const userListSchema = z.array(userSchema)
 

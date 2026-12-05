@@ -41,6 +41,7 @@ import {
 import type { User } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
 import { UserQuotaCell } from './user-quota-cell'
+import { UserSubscriptionsCell } from './user-subscriptions-cell'
 
 export function useUsersColumns(): ColumnDef<User>[] {
   const { t } = useTranslation()
@@ -190,6 +191,18 @@ export function useUsersColumns(): ColumnDef<User>[] {
       },
       size: 140,
       meta: { mobileOrder: 30 },
+    },
+    {
+      id: 'subscriptions',
+      header: t('Subscription'),
+      cell: ({ row }) => (
+        <UserSubscriptionsCell
+          subscriptions={row.original.active_subscriptions}
+        />
+      ),
+      enableSorting: false,
+      size: 220,
+      meta: { mobileOrder: 35 },
     },
     {
       accessorKey: 'role',

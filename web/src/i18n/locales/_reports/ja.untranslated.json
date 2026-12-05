@@ -1,14 +1,14 @@
 {
-  "Simulate Topup": "Simulate Topup",
-  "Create a simulated topup for testing. No real payment channel is used.": "Create a simulated topup for testing. No real payment channel is used.",
-  "Simulate": "Simulate",
+  "Actual Credited": "Actual Credited",
+  "Admin only: simulate a topup without a real payment channel": "Admin only: simulate a topup without a real payment channel",
   "Amount (USD)": "Amount (USD)",
-  "Will credit": "Will credit",
+  "Create a simulated topup for testing. No real payment channel is used.": "Create a simulated topup for testing. No real payment channel is used.",
+  "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)",
+  "Multiplier must be greater than 0": "Multiplier must be greater than 0",
+  "Simulate": "Simulate",
+  "Simulate Topup": "Simulate Topup",
   "Simulated topup failed": "Simulated topup failed",
   "Simulated topup succeeded": "Simulated topup succeeded",
-  "Actual Credited": "Actual Credited",
   "Topup USD Multiplier": "Topup USD Multiplier",
-  "Multiplier must be greater than 0": "Multiplier must be greater than 0",
-  "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)",
-  "Admin only: simulate a topup without a real payment channel": "Admin only: simulate a topup without a real payment channel"
+  "Will credit": "Will credit"
 }
