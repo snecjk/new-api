@@ -97,6 +97,7 @@ export type UserSortBy =
   | 'username'
   | 'quota'
   | 'group'
+  | 'subscription'
   | 'created_at'
   | 'last_login_at'
 

@@ -87,8 +87,18 @@ func TestFillUsersActiveSubscriptionsMixedStates(t *testing.T) {
 		DurationValue: 1,
 		Enabled:       true,
 	}
+	disabledPlan := &SubscriptionPlan{
+		Title:         "日卡测试",
+		PriceAmount:   40,
+		DurationUnit:  SubscriptionDurationMonth,
+		DurationValue: 1,
+		Enabled:       false,
+	}
 	require.NoError(t, DB.Create(dayPlan).Error)
 	require.NoError(t, DB.Create(proPlan).Error)
+	require.NoError(t, DB.Create(disabledPlan).Error)
+	// GORM zero-value bool + default:true can persist as enabled; force disable.
+	require.NoError(t, DB.Model(disabledPlan).Update("enabled", false).Error)
 
 	require.NoError(t, DB.Create(&UserSubscription{
 		UserId:      withMany.Id,
@@ -107,6 +117,15 @@ func TestFillUsersActiveSubscriptionsMixedStates(t *testing.T) {
 		StartTime:   now - 10,
 		EndTime:     now + 2000,
 		Source:      "order",
+	}).Error)
+	require.NoError(t, DB.Create(&UserSubscription{
+		UserId:      withMany.Id,
+		PlanId:      disabledPlan.Id,
+		AmountTotal: 0,
+		Status:      "active",
+		StartTime:   now - 10,
+		EndTime:     now + 5000,
+		Source:      "admin",
 	}).Error)
 	require.NoError(t, DB.Create(&UserSubscription{
 		UserId:      withMany.Id,
@@ -144,13 +163,13 @@ func TestFillUsersActiveSubscriptionsMixedStates(t *testing.T) {
 	assert.Equal(t, 9.99, withMany.ActiveSubscriptions[0].PriceAmount)
 	assert.Equal(t, "日卡", withMany.ActiveSubscriptions[1].Title)
 	assert.Equal(t, 0.0, withMany.ActiveSubscriptions[1].PriceAmount)
+	for _, label := range withMany.ActiveSubscriptions {
+		assert.NotEqual(t, "日卡测试", label.Title)
+	}
 
 	assert.Empty(t, expiredOnly.ActiveSubscriptions)
 	assert.Empty(t, none.ActiveSubscriptions)
-
-	require.Len(t, missingPlan.ActiveSubscriptions, 1)
-	assert.Equal(t, "#999001", missingPlan.ActiveSubscriptions[0].Title)
-	assert.Equal(t, 0.0, missingPlan.ActiveSubscriptions[0].PriceAmount)
+	assert.Empty(t, missingPlan.ActiveSubscriptions)
 }
 
 func TestGetAllUsersAndSearchUsersAttachActiveSubscriptionLabels(t *testing.T) {

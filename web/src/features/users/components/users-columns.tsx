@@ -193,14 +193,15 @@ export function useUsersColumns(): ColumnDef<User>[] {
       meta: { mobileOrder: 30 },
     },
     {
-      id: 'subscriptions',
+      id: 'subscription',
+      // TanStack getCanSort() requires accessorFn; without it the header has no sort UI.
+      accessorFn: (row) => row.active_subscriptions ?? [],
       header: t('Subscription'),
       cell: ({ row }) => (
         <UserSubscriptionsCell
           subscriptions={row.original.active_subscriptions}
         />
       ),
-      enableSorting: false,
       size: 220,
       meta: { mobileOrder: 35 },
     },

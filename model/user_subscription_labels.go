@@ -1,6 +1,13 @@
 package model
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/QuantumNous/new-api/common"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
 
 // UserActiveSubscriptionLabel is a list-row summary of an active user subscription.
 type UserActiveSubscriptionLabel struct {
@@ -41,6 +48,11 @@ func FillUsersActiveSubscriptions(users []*User) error {
 		return nil
 	}
 
+	// Use process time (same as GetAllActiveUserSubscriptions / admin dialog),
+	// not GetDBTimestamp(): list labels should hide subscriptions the admin UI
+	// already treats as expired when DB clock lags the app.
+	now := common.GetTimestamp()
+
 	var rows []userActiveSubscriptionLabelRow
 	err := DB.Table("user_subscriptions").
 		Select(
@@ -51,12 +63,13 @@ func FillUsersActiveSubscriptions(users []*User) error {
 				"COALESCE(subscription_plans.price_amount, 0) as price_amount, "+
 				"user_subscriptions.end_time as end_time",
 		).
-		Joins("LEFT JOIN subscription_plans ON subscription_plans.id = user_subscriptions.plan_id").
+		Joins("JOIN subscription_plans ON subscription_plans.id = user_subscriptions.plan_id").
 		Where(
-			"user_subscriptions.user_id IN ? AND user_subscriptions.status = ? AND user_subscriptions.end_time > ?",
+			"user_subscriptions.user_id IN ? AND user_subscriptions.status = ? AND user_subscriptions.end_time > ? AND subscription_plans.enabled = ?",
 			ids,
 			"active",
-			GetDBTimestamp(),
+			now,
+			true,
 		).
 		Order("user_subscriptions.end_time desc, user_subscriptions.id desc").
 		Scan(&rows).Error
@@ -84,4 +97,33 @@ func FillUsersActiveSubscriptions(users []*User) error {
 		}
 	}
 	return nil
+}
+
+// applyUserSubscriptionSort orders users by whether they have an active
+// subscription, then by id for a stable order.
+func applyUserSubscriptionSort(query *gorm.DB, ascending bool) *gorm.DB {
+	dir := "DESC"
+	idDesc := true
+	if ascending {
+		dir = "ASC"
+		idDesc = false
+	}
+	// Use process time, not GetDBTimestamp(): Apply often runs inside an open
+	// SQLite write transaction, and a side query on DB can deadlock.
+	now := common.GetTimestamp()
+	hasActive := fmt.Sprintf(
+		`(SELECT CASE WHEN EXISTS (
+			SELECT 1 FROM user_subscriptions us
+			JOIN subscription_plans sp ON sp.id = us.plan_id
+			WHERE us.user_id = users.id AND us.status = 'active' AND us.end_time > %d AND sp.enabled = %s
+		) THEN 1 ELSE 0 END)`,
+		now,
+		commonTrueVal,
+	)
+	return query.
+		Order(fmt.Sprintf("%s %s", hasActive, dir)).
+		Order(clause.OrderByColumn{
+			Column: clause.Column{Name: "id"},
+			Desc:   idDesc,
+		})
 }

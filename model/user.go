@@ -26,6 +26,7 @@ var userSortColumns = map[string]string{
 	"group":         "group",
 	"created_at":    "created_at",
 	"last_login_at": "last_login_at",
+	"subscription":  "subscription",
 }
 
 type UserSortOptions struct {
@@ -50,6 +51,9 @@ func NewUserSortOptions(sortBy string, sortOrder string) UserSortOptions {
 }
 
 func (options UserSortOptions) Apply(query *gorm.DB) *gorm.DB {
+	if options.SortBy == "subscription" {
+		return applyUserSubscriptionSort(query, options.SortOrder == "asc")
+	}
 	columnName, ok := userSortColumns[options.SortBy]
 	if !ok {
 		columnName = "id"

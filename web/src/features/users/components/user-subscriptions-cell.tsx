@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 
 import { BadgeCell } from '@/components/data-table'
 import { StatusBadge } from '@/components/status-badge'
+import { getAvatarColorClass } from '@/lib/colors'
 
 import type { UserActiveSubscription } from '../types'
 
@@ -27,11 +28,24 @@ function formatPlanPrice(amount: number): string {
   return `$${Number(amount || 0).toFixed(2)}`
 }
 
+function isActiveSubscription(subscription: UserActiveSubscription): boolean {
+  const endTime = subscription.end_time ?? 0
+  // Match admin subscription dialog: only drop rows that are clearly past end_time.
+  // Missing/zero end_time is treated as still active (backend already filtered status).
+  if (endTime <= 0) {
+    return true
+  }
+  // eslint-disable-next-line react-hooks/purity -- wall-clock check, same as dialog
+  return endTime > Date.now() / 1000
+}
+
 export function UserSubscriptionsCell(props: {
   subscriptions?: UserActiveSubscription[] | null
 }) {
   const { t } = useTranslation()
-  const subscriptions = props.subscriptions ?? []
+  const subscriptions = (props.subscriptions ?? []).filter(
+    isActiveSubscription
+  )
 
   if (subscriptions.length === 0) {
     return (
@@ -42,14 +56,21 @@ export function UserSubscriptionsCell(props: {
   }
 
   return (
-    <BadgeCell className='flex max-w-[260px] flex-wrap gap-1'>
+    <BadgeCell
+      data-slot='user-subscriptions-cell'
+      className='max-w-[260px] flex-wrap'
+    >
       {subscriptions.map((subscription) => (
         <StatusBadge
           key={subscription.subscription_id}
-          label={`${subscription.title} ${formatPlanPrice(subscription.price_amount)}`}
-          variant='neutral'
           copyable={false}
-        />
+          className={getAvatarColorClass(subscription.title)}
+        >
+          <span className='min-w-0 truncate'>{subscription.title}</span>
+          <span className='shrink-0 font-normal opacity-70'>
+            {` ${formatPlanPrice(subscription.price_amount)}`}
+          </span>
+        </StatusBadge>
       ))}
     </BadgeCell>
   )

@@ -92,25 +92,68 @@ test('shows empty state when user has no active subscriptions', async () => {
   rendered.container.remove()
 })
 
-test('renders plan title and price badges for active subscriptions', async () => {
+test('renders each subscription as a soft pill that can wrap', async () => {
+  const futureEnd = Math.floor(Date.now() / 1000) + 3600
   const rendered = await renderCell([
     {
       subscription_id: 1,
       plan_id: 10,
       title: '日卡',
       price_amount: 0,
+      end_time: futureEnd,
     },
     {
       subscription_id: 2,
       plan_id: 11,
       title: 'Pro',
       price_amount: 9.99,
+      end_time: futureEnd,
     },
   ])
   const text = rendered.container.textContent || ''
   assert.match(text, /日卡 \$0\.00/)
   assert.match(text, /Pro \$9\.99/)
   assert.doesNotMatch(text, /No Subscription/)
+
+  const cell = rendered.container.querySelector(
+    '[data-slot="user-subscriptions-cell"]'
+  )
+  assert.ok(cell)
+  assert.match(cell?.className || '', /flex-wrap/)
+  const badges = rendered.container.querySelectorAll(
+    '[data-slot="status-badge"]'
+  )
+  assert.equal(badges.length, 2)
+
+  await act(async () => rendered.root.unmount())
+  rendered.container.remove()
+})
+
+test('hides subscriptions that are past end_time', async () => {
+  const rendered = await renderCell([
+    {
+      subscription_id: 1,
+      plan_id: 10,
+      title: '日卡测试',
+      price_amount: 40,
+      end_time: 1,
+    },
+    {
+      subscription_id: 2,
+      plan_id: 11,
+      title: '月卡',
+      price_amount: 75,
+      end_time: Math.floor(Date.now() / 1000) + 3600,
+    },
+  ])
+  const text = rendered.container.textContent || ''
+  assert.doesNotMatch(text, /日卡测试/)
+  assert.match(text, /月卡 \$75\.00/)
+  const badges = rendered.container.querySelectorAll(
+    '[data-slot="status-badge"]'
+  )
+  assert.equal(badges.length, 1)
+
   await act(async () => rendered.root.unmount())
   rendered.container.remove()
 })

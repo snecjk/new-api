@@ -39,21 +39,13 @@ import {
   getUserRoleOptions,
   isUserDeleted,
 } from '../constants'
-import type { User, UserSortBy } from '../types'
+import { userSortParamsFromColumn } from '../lib/user-sort'
+import type { User } from '../types'
 import { DataTableBulkActions } from './data-table-bulk-actions'
 import { useUsersColumns } from './users-columns'
 import { useUsers } from './users-provider'
 
 const route = getRouteApi('/_authenticated/users/')
-
-const USER_SORTABLE_COLUMNS = new Set<UserSortBy>([
-  'id',
-  'username',
-  'quota',
-  'group',
-  'created_at',
-  'last_login_at',
-])
 
 function isDisabledUserRow(user: User) {
   return isUserDeleted(user) || user.status === USER_STATUS.DISABLED
@@ -99,17 +91,7 @@ export function UsersTable() {
 
   const sortParams = useMemo(() => {
     const activeSort = sorting[0]
-    if (
-      !activeSort ||
-      !USER_SORTABLE_COLUMNS.has(activeSort.id as UserSortBy)
-    ) {
-      return {}
-    }
-
-    return {
-      sort_by: activeSort.id as UserSortBy,
-      sort_order: activeSort.desc ? 'desc' : 'asc',
-    } as const
+    return userSortParamsFromColumn(activeSort?.id, !!activeSort?.desc)
   }, [sorting])
 
   const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
