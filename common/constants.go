@@ -34,6 +34,21 @@ var DefaultCollapseSidebar = false // default value of collapse sidebar
 
 var SessionSecret = uuid.New().String()
 var CryptoSecret = uuid.New().String()
+
+// SessionSecretFromEnv / CryptoSecretFromEnv record whether the secrets were
+// explicitly configured; otherwise a database-persisted session secret is used.
+var SessionSecretFromEnv = false
+var CryptoSecretFromEnv = false
+
+// ApplyPersistedSessionSecret installs the database-persisted session secret.
+// CryptoSecret follows it unless CRYPTO_SECRET was explicitly configured.
+func ApplyPersistedSessionSecret(secret string) {
+	SessionSecret = secret
+	if !CryptoSecretFromEnv {
+		CryptoSecret = secret
+	}
+}
+
 var SessionCookieSecure = false
 var SessionCookieTrustedURLs []string
 

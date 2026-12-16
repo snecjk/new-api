@@ -65,19 +65,23 @@ func createLoginSession(userID int, expectedAuthVersion int64, loginMethod, ip, 
 		return nil, ErrLoginSessionRevoked
 	}
 	now := time.Now().Unix()
-	activeCount, err := model.CountActiveUserSessions(userID, now)
-	if err != nil {
-		return nil, err
-	}
-	if activeCount >= int64(common.UserSessionActiveLimit) {
-		return nil, model.ErrUserSessionLimit
-	}
 	issuanceCount, err := model.CountUserSessionsCreatedSince(userID, now-common.UserSessionIssuanceWindowSeconds)
 	if err != nil {
 		return nil, err
 	}
 	if issuanceCount >= int64(common.UserSessionIssuanceLimit) {
 		return nil, model.ErrUserSessionIssuanceLimit
+	}
+	activeCount, err := model.CountActiveUserSessions(userID, now)
+	if err != nil {
+		return nil, err
+	}
+	// Stale sessions (e.g. browsers that lost their refresh cookie) must not
+	// lock the user out: evict the least recently active ones to make room.
+	if overflow := activeCount - int64(common.UserSessionActiveLimit) + 1; overflow > 0 {
+		if _, err := model.RevokeLeastRecentlyActiveUserSessions(userID, int(overflow), "session_limit_evicted"); err != nil {
+			return nil, err
+		}
 	}
 	refreshSecret, err := common.GenerateRandomCharsKey(64)
 	if err != nil {
@@ -387,8 +391,6 @@ func truncateAuthMetadata(value string, max int) string {
 
 func authSessionErrorCode(err error) (int, string) {
 	switch {
-	case errors.Is(err, model.ErrUserSessionLimit):
-		return http.StatusConflict, "AUTH_SESSION_LIMIT"
 	case errors.Is(err, model.ErrUserSessionIssuanceLimit):
 		return http.StatusTooManyRequests, "AUTH_SESSION_ISSUANCE_LIMIT"
 	case errors.Is(err, ErrLoginSessionMismatch):

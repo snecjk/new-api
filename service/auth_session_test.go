@@ -3,7 +3,6 @@ package service
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -95,47 +94,65 @@ func cachedLoginSessionKey(t *testing.T, server *miniredis.Miniredis) string {
 	return ""
 }
 
-func TestCreateLoginSessionEnforcesActiveLimitAcrossAuthVersions(t *testing.T) {
+func TestCreateLoginSessionEvictsLeastRecentlyActiveAtLimit(t *testing.T) {
 	useTestSessionSecret(t)
 	user := setupAuthSessionTestDB(t)
-	common.UserSessionActiveLimit = 50
+	common.UserSessionActiveLimit = 2
 	common.UserSessionIssuanceLimit = 100
-	now := time.Now().Unix()
-	rows := make([]model.UserSession, 0, 49)
-	for i := 0; i < 49; i++ {
-		authVersion := user.AuthVersion
-		if i == 0 {
-			authVersion++
-		}
-		rows = append(rows, model.UserSession{
-			SID:             fmt.Sprintf("active-limit-%02d", i),
-			UserID:          user.Id,
-			Version:         1,
-			UserAuthVersion: authVersion,
-			Status:          model.UserSessionStatusActive,
-			RefreshHash:     fmt.Sprintf("hash-%02d", i),
-			LoginMethod:     "password",
-			CreatedAt:       now - int64(i),
-			LastActiveAt:    now - int64(i),
-			ExpiresAt:       now + 3600,
-		})
-	}
-	require.NoError(t, model.DB.Create(&rows).Error)
 
-	_, err := CreateLoginSession(user.Id, "password", "127.0.0.1", "test-agent")
-	require.NoError(t, err, "49 active sessions must allow creation of the 50th")
+	oldest, err := CreateLoginSession(user.Id, "password", "127.0.0.1", "test-agent")
+	require.NoError(t, err)
+	require.NoError(t, model.DB.Model(&model.UserSession{}).Where("sid = ?", oldest.Session.SID).
+		Update("last_active_at", time.Now().Unix()-100).Error)
+	// A stale-auth-version row still counts as active and is the newest one.
+	staleVersion := model.UserSession{
+		SID: "stale-auth-version", UserID: user.Id, Version: 1, UserAuthVersion: user.AuthVersion + 1,
+		Status: model.UserSessionStatusActive, RefreshHash: "hash-stale", LoginMethod: "password",
+		CreatedAt: time.Now().Unix(), LastActiveAt: time.Now().Unix(), ExpiresAt: time.Now().Unix() + 3600,
+	}
+	require.NoError(t, model.DB.Create(&staleVersion).Error)
 
 	_, err = CreateLoginSession(user.Id, "password", "127.0.0.1", "test-agent")
-	assert.ErrorIs(t, err, model.ErrUserSessionLimit)
-	var count int64
-	require.NoError(t, model.DB.Model(&model.UserSession{}).Count(&count).Error)
-	assert.Equal(t, int64(50), count)
+	require.NoError(t, err, "reaching the active limit must evict instead of rejecting the login")
+
+	evicted, err := model.GetUserSessionBySID(oldest.Session.SID)
+	require.NoError(t, err)
+	assert.Equal(t, model.UserSessionStatusRevoked, evicted.Status)
+	assert.Equal(t, "session_limit_evicted", evicted.RevokedReason)
+	_, _, err = RefreshLoginSession(oldest.RefreshToken, oldest.Session.SID, "127.0.0.1", "test-agent")
+	assert.ErrorIs(t, err, ErrLoginSessionRevoked)
+
+	active, err := model.CountActiveUserSessions(user.Id, time.Now().Unix())
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), active)
+}
+
+func TestLoginSessionSurvivesRestartWithPersistedSecret(t *testing.T) {
+	previousSecret, previousCrypto := common.SessionSecret, common.CryptoSecret
+	previousFromEnv, previousCryptoFromEnv := common.SessionSecretFromEnv, common.CryptoSecretFromEnv
+	common.SessionSecretFromEnv, common.CryptoSecretFromEnv = false, false
+	t.Cleanup(func() {
+		common.SessionSecret, common.CryptoSecret = previousSecret, previousCrypto
+		common.SessionSecretFromEnv, common.CryptoSecretFromEnv = previousFromEnv, previousCryptoFromEnv
+	})
+	user := setupAuthSessionTestDB(t)
+	require.NoError(t, model.InitSessionSecret())
+
+	bundle, err := CreateLoginSession(user.Id, "password", "127.0.0.1", "test-agent")
+	require.NoError(t, err)
+
+	// A restart starts with a fresh random secret before the database is loaded.
+	common.SessionSecret = "random-secret-after-restart"
+	require.NoError(t, model.InitSessionSecret())
+
+	_, _, err = RefreshLoginSession(bundle.RefreshToken, bundle.Session.SID, "127.0.0.1", "test-agent")
+	assert.NoError(t, err)
 }
 
 func TestCreateLoginSessionEnforcesIssuanceLimitAcrossAllStatuses(t *testing.T) {
 	useTestSessionSecret(t)
 	user := setupAuthSessionTestDB(t)
-	common.UserSessionActiveLimit = 10
+	common.UserSessionActiveLimit = 1
 	common.UserSessionIssuanceLimit = 3
 	common.UserSessionIssuanceWindowSeconds = 60
 	now := time.Now().Unix()
@@ -166,6 +183,9 @@ func TestCreateLoginSessionEnforcesIssuanceLimitAcrossAllStatuses(t *testing.T) 
 	var count int64
 	require.NoError(t, model.DB.Model(&model.UserSession{}).Count(&count).Error)
 	assert.Equal(t, int64(4), count)
+	active, err := model.CountActiveUserSessions(user.Id, time.Now().Unix())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), active, "a rejected login must not evict an active session")
 }
 
 func TestPasswordResetDoesNotClearSessionIssuanceHistory(t *testing.T) {

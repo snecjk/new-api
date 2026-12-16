@@ -321,6 +321,10 @@ func InitResources() error {
 		common.FatalLog("failed to initialize database: " + err.Error())
 		return err
 	}
+	if err = model.InitSessionSecret(); err != nil {
+		common.FatalLog("failed to initialize session secret: " + err.Error())
+		return err
+	}
 	if err = authz.Init(model.DB); err != nil {
 		common.FatalLog("failed to initialize authorization: " + err.Error())
 		return err
