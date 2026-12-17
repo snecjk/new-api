@@ -90,6 +90,17 @@ export async function createUserSubscription(
   return res.data
 }
 
+export async function batchCreateUserSubscriptions(data: {
+  user_ids: number[]
+  plan_id: number
+}): Promise<ApiResponse<{ count: number; message?: string }>> {
+  const res = await api.post(
+    '/api/subscription/admin/users/subscriptions/batch',
+    data
+  )
+  return res.data
+}
+
 export async function invalidateUserSubscription(
   subId: number
 ): Promise<ApiResponse<{ message?: string }>> {

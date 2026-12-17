@@ -511,6 +511,54 @@ func AdminCreateUserSubscription(c *gin.Context) {
 	common.ApiSuccess(c, nil)
 }
 
+const maxBatchBindUsers = 100
+
+type AdminBatchBindSubscriptionRequest struct {
+	UserIds []int `json:"user_ids"`
+	PlanId  int   `json:"plan_id"`
+}
+
+func AdminBatchBindSubscription(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	var req AdminBatchBindSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.PlanId <= 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	userIds := make([]int, 0, len(req.UserIds))
+	seen := make(map[int]struct{}, len(req.UserIds))
+	for _, id := range req.UserIds {
+		if id <= 0 {
+			common.ApiErrorMsg(c, "参数错误")
+			return
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		userIds = append(userIds, id)
+	}
+	if len(userIds) == 0 || len(userIds) > maxBatchBindUsers {
+		common.ApiErrorMsg(c, fmt.Sprintf("用户数量需在 1 到 %d 之间", maxBatchBindUsers))
+		return
+	}
+
+	msg, err := model.AdminBatchBindSubscription(userIds, req.PlanId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, 0, "subscription.batch_bind", map[string]interface{}{
+		"plan_id":  req.PlanId,
+		"user_ids": userIds,
+		"count":    len(userIds),
+	})
+	common.ApiSuccess(c, gin.H{"count": len(userIds), "message": msg})
+}
+
 func AdminResetUserSubscriptionsByPlan(c *gin.Context) {
 	userId, _ := strconv.Atoi(c.Param("id"))
 	if userId <= 0 {

@@ -757,6 +757,52 @@ func AdminBindSubscription(userId int, planId int, sourceNote string) (string, e
 	return "", nil
 }
 
+// AdminBatchBindSubscription binds one plan to multiple users atomically:
+// if any user fails, no subscription is created for anyone.
+func AdminBatchBindSubscription(userIds []int, planId int) (string, error) {
+	if len(userIds) == 0 || planId <= 0 {
+		return "", errors.New("invalid userIds or planId")
+	}
+	plan, err := GetSubscriptionPlanById(planId)
+	if err != nil {
+		return "", err
+	}
+	var groupChangedUserIds []int
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var existingIds []int
+		if err := tx.Model(&User{}).Where("id IN ?", userIds).Pluck("id", &existingIds).Error; err != nil {
+			return err
+		}
+		existing := make(map[int]struct{}, len(existingIds))
+		for _, id := range existingIds {
+			existing[id] = struct{}{}
+		}
+		for _, userId := range userIds {
+			if _, ok := existing[userId]; !ok {
+				return fmt.Errorf("用户 %d: 用户不存在", userId)
+			}
+			subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, "admin")
+			if err != nil {
+				return fmt.Errorf("用户 %d: %w", userId, err)
+			}
+			if subscription.PrevUserGroup != "" {
+				groupChangedUserIds = append(groupChangedUserIds, userId)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	for _, userId := range groupChangedUserIds {
+		refreshSubscriptionUserGroupCache(userId, "admin batch subscription creation")
+	}
+	if len(groupChangedUserIds) > 0 {
+		return fmt.Sprintf("%d 个用户分组将升级到 %s", len(groupChangedUserIds), plan.UpgradeGroup), nil
+	}
+	return "", nil
+}
+
 func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
 	if math.IsNaN(priceAmount) || math.IsInf(priceAmount, 0) || priceAmount < 0 {
 		return 0, errors.New("invalid subscription price")
