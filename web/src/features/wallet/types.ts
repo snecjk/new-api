@@ -60,6 +60,23 @@ export type WaffoPancakePaymentResponse = ApiResponse<
   | string
 >
 
+export interface AlipayQrOrderData {
+  trade_no: string
+  qr_code: string
+  pay_money: string
+  expires_at: number
+}
+
+export type AlipayPaymentResponse = ApiResponse<AlipayQrOrderData | string>
+export type AlipayOrderStatusResponse = ApiResponse<{
+  trade_no: string
+  status: string
+}>
+
+export interface AlipayPaymentRequest {
+  amount: number
+}
+
 /**
  * Creem product configuration
  */
@@ -150,6 +167,12 @@ export interface TopupInfo {
   enable_waffo_pancake_topup?: boolean
   /** Minimum topup amount for Waffo Pancake */
   waffo_pancake_min_topup?: number
+  /** Whether native Alipay QR topup is enabled */
+  enable_alipay_topup?: boolean
+  /** Minimum topup amount for native Alipay QR */
+  alipay_min_topup?: number
+  /** Effective CNY per USD unit price for native Alipay QR */
+  alipay_unit_price?: number
   /** Whether redemption code usage is enabled */
   enable_redemption?: boolean
   /** Whether compliance confirmation has been completed */

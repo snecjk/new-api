@@ -72,7 +72,13 @@ interface SubscriptionPlansCardProps {
 
 function getEpayMethods(payMethods: PaymentMethod[] = []): PaymentMethod[] {
   return payMethods.filter(
-    (m) => m?.type && m.type !== 'stripe' && m.type !== 'creem'
+    (m) =>
+      m?.type &&
+      m.type !== 'stripe' &&
+      m.type !== 'creem' &&
+      m.type !== 'waffo' &&
+      m.type !== 'waffo_pancake' &&
+      m.type !== 'alipay_qrcode'
   )
 }
 
@@ -120,6 +126,8 @@ export function SubscriptionPlansCard({
   const enableStripe = !!topupInfo?.enable_stripe_topup
   const enableCreem = !!topupInfo?.enable_creem_topup
   const enableWaffoPancake = !!topupInfo?.enable_waffo_pancake_topup
+  const enableAlipay = !!topupInfo?.enable_alipay_topup
+  const alipayUnitPrice = topupInfo?.alipay_unit_price
   const enableOnlineTopUp = !!topupInfo?.enable_online_topup
   const epayMethods = useMemo(
     () => getEpayMethods(topupInfo?.pay_methods),
@@ -523,6 +531,8 @@ export function SubscriptionPlansCard({
                         enableStripe={enableStripe}
                         enableCreem={enableCreem}
                         enableWaffoPancake={enableWaffoPancake}
+                        enableAlipay={enableAlipay}
+                        alipayUnitPrice={alipayUnitPrice}
                         enableOnlineTopUp={enableOnlineTopUp}
                         epayMethods={epayMethods}
                         userQuota={userQuota}
@@ -674,6 +684,8 @@ export function SubscriptionPlansCard({
         enableStripe={enableStripe}
         enableCreem={enableCreem}
         enableWaffoPancake={enableWaffoPancake}
+        enableAlipay={enableAlipay}
+        alipayUnitPrice={alipayUnitPrice}
         enableOnlineTopUp={enableOnlineTopUp}
         epayMethods={epayMethods}
         userQuota={userQuota}

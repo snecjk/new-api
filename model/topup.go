@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -31,6 +32,7 @@ const (
 	PaymentMethodCreem        = "creem"
 	PaymentMethodWaffo        = "waffo"
 	PaymentMethodWaffoPancake = "waffo_pancake"
+	PaymentMethodAlipay       = "alipay_qrcode"
 	PaymentMethodBalance      = "balance"
 	PaymentMethodTest         = "test"
 )
@@ -41,6 +43,7 @@ const (
 	PaymentProviderCreem        = "creem"
 	PaymentProviderWaffo        = "waffo"
 	PaymentProviderWaffoPancake = "waffo_pancake"
+	PaymentProviderAlipay       = "alipay"
 	PaymentProviderBalance      = "balance"
 	PaymentProviderTest         = "test"
 )
@@ -593,6 +596,78 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 		RecordLog(topUp.UserId, LogTypeTopup, fmt.Sprintf("Waffo Pancake充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money))
 	}
 
+	return nil
+}
+
+func CompleteAlipayTopUp(tradeNo, paidTotalAmount, callerIp string) error {
+	if strings.TrimSpace(tradeNo) == "" {
+		return errors.New("未提供支付单号")
+	}
+	paid, err := decimal.NewFromString(strings.TrimSpace(paidTotalAmount))
+	if err != nil {
+		return errors.New("无效的支付宝实付金额")
+	}
+
+	var quotaToAdd int
+	topUp := &TopUp{}
+
+	refCol := "`trade_no`"
+	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
+		refCol = `"trade_no"`
+	}
+
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
+			return ErrTopUpNotFound
+		}
+		if topUp.PaymentProvider != PaymentProviderAlipay {
+			return ErrPaymentMethodMismatch
+		}
+		expected := decimal.NewFromFloat(topUp.Money).Round(2)
+		if !paid.Round(2).Equal(expected) {
+			return fmt.Errorf("支付宝实付金额不匹配: expected=%s actual=%s", expected.StringFixed(2), paid.StringFixed(2))
+		}
+		if topUp.Status == common.TopUpStatusSuccess {
+			return nil
+		}
+		if topUp.Status != common.TopUpStatusPending {
+			return ErrTopUpStatusInvalid
+		}
+
+		quotaToAdd = TopupQuotaFromUSD(float64(topUp.Amount))
+		if quotaToAdd <= 0 {
+			return errors.New("无效的充值额度")
+		}
+
+		topUp.CompleteTime = common.GetTimestamp()
+		topUp.Status = common.TopUpStatusSuccess
+		if err := tx.Save(topUp).Error; err != nil {
+			return err
+		}
+
+		result := tx.Model(&User{}).Where("id = ?", topUp.UserId).Update("quota", gorm.Expr("quota + ?", quotaToAdd))
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("充值用户不存在")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if quotaToAdd > 0 {
+		_ = cacheIncrUserQuota(topUp.UserId, int64(quotaToAdd))
+		RecordTopupLog(
+			topUp.UserId,
+			fmt.Sprintf("使用支付宝充值成功，充值额度: %v，支付金额：%.2f", logger.FormatQuota(quotaToAdd), topUp.Money),
+			callerIp,
+			topUp.PaymentMethod,
+			PaymentProviderAlipay,
+		)
+	}
 	return nil
 }
 

@@ -105,10 +105,20 @@ func GetOptions(c *gin.Context) {
 		}
 	}
 	common.OptionMapRWMutex.Unlock()
-	options = append(options, &model.Option{
-		Key:   "CompletionRatioMeta",
-		Value: buildCompletionRatioMetaValue(optionValues),
-	})
+	options = append(options,
+		&model.Option{
+			Key:   "CompletionRatioMeta",
+			Value: buildCompletionRatioMetaValue(optionValues),
+		},
+		&model.Option{
+			Key:   "AlipayPrivateKeyConfigured",
+			Value: strconv.FormatBool(strings.TrimSpace(setting.AlipayPrivateKey) != ""),
+		},
+		&model.Option{
+			Key:   "AlipayPublicKeyConfigured",
+			Value: strconv.FormatBool(strings.TrimSpace(setting.AlipayPublicKey) != ""),
+		},
+	)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -147,6 +157,9 @@ func UpdateOption(c *gin.Context) {
 			common.ApiErrorI18n(c, i18n.MsgPaymentComplianceRequired)
 			return
 		}
+	case "AlipayPrivateKeyConfigured", "AlipayPublicKeyConfigured":
+		common.ApiErrorMsg(c, "只读状态字段不允许直接修改")
+		return
 	default:
 		if isPaymentComplianceOptionKey(option.Key) {
 			common.ApiErrorMsg(c, "合规确认字段不允许通过通用设置接口修改")

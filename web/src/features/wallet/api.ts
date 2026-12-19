@@ -39,6 +39,9 @@ import type {
   WaffoPaymentResponse,
   WaffoPancakePaymentRequest,
   WaffoPancakePaymentResponse,
+  AlipayPaymentRequest,
+  AlipayPaymentResponse,
+  AlipayOrderStatusResponse,
 } from './types'
 
 // ============================================================================
@@ -188,6 +191,47 @@ export async function requestWaffoPancakePayment(
   request: WaffoPancakePaymentRequest
 ): Promise<WaffoPancakePaymentResponse> {
   const res = await api.post('/api/user/waffo-pancake/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Calculate payment amount for native Alipay QR payment
+ */
+export async function calculateAlipayAmount(
+  request: AmountRequest
+): Promise<AmountResponse> {
+  const res = await api.post('/api/user/alipay/amount', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Request native Alipay QR payment
+ */
+export async function requestAlipayPayment(
+  request: AlipayPaymentRequest
+): Promise<AlipayPaymentResponse> {
+  const res = await api.post('/api/user/alipay/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Poll native Alipay QR order status (triggers active gateway query fallback)
+ */
+export async function getAlipayOrderStatus(
+  tradeNo: string,
+  force: boolean = false
+): Promise<AlipayOrderStatusResponse> {
+  const params = new URLSearchParams({ trade_no: tradeNo })
+  if (force) {
+    params.set('force', '1')
+  }
+  const res = await api.get(`/api/user/alipay/status?${params.toString()}`, {
     skipBusinessError: true,
   } as Record<string, unknown>)
   return res.data

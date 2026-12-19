@@ -21,12 +21,11 @@
 
 ## Decisions
 
-### 1. SDK 选型与证书内存加载：`github.com/smartwalle/alipay/v3`
-- **选择**：采用 `github.com/smartwalle/alipay/v3`。
-- **理由**：Go 生态维护最活跃、最轻量的支付宝 v3 SDK，纯标准库加密实现，原生提供基于内存字节/字符串的证书加载 API（`LoadAppCertPublicKey`、`LoadAliPayRootCert`、`LoadAliPayPublicKey`），无需落盘临时 `.crt` 文件即可自动计算 `app_cert_sn` 与根证书 `SN` 链，同时支持 `isProduction=false` 一键切换支付宝沙箱网关及 `DecodeNotification` 自动验签。
+### 1. 协议实现与证书内存加载：Go 标准库原生实现（零外部 SDK 依赖）
+- **选择**：在 `service/alipay.go` 中基于 Go 标准库 `crypto/x509`、`crypto/rsa`、`crypto/sha256`、`crypto/md5` 与 `net/http` 原生实现支付宝 OpenAPI（`gateway.do`）公钥证书与普通公钥协议。
+- **理由**：支付宝 `gateway.do` 协议本身仅涉及 PKCS1/PKCS8 私钥 RSA2（SHA-256）签名、X.509 证书 `md5(issuerDN + serialNumber)` 序列号提取（根证书筛选 `SHA1WithRSA` / `SHA256WithRSA` 并以 `_` 拼接）以及原始响应节点验签。使用标准库原生实现不仅支持直接从数据库 PEM 文本内存加载证书而无需落盘 `.crt` 文件，还能保持 `go.mod` 零膨胀，在离线构建环境中 100% 稳定编译。
 - **备选方案对比**：
-  - `go-pay/gopay`：聚合了微信、PayPal、Apple Pay 等大量无关通道代码，体积与依赖远大于单支付宝需求。
-  - 手写 RSA2 + X.509 SN 提取：支付宝根证书包含多张证书链且只拼接特定 OID 的 MD5 序列号，手写极易在证书续期时产生兼容性缺陷。
+  - 外部 SDK（`smartwalle/alipay/v3` / `go-pay/gopay`）：需依赖外部 Go Module Proxy 拉取第三方包，在受限或离线构建环境中存在拉包阻塞，且我们所需的接口面仅限于 `alipay.trade.precreate`、`alipay.trade.query` 与异步通知验签三个方法。
 
 ### 2. 配置存储、私钥脱敏与前端 `.crt` 免上传读取
 - **配置项设计**（`setting/payment_alipay.go` + `model/option.go`）：

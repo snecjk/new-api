@@ -37,12 +37,15 @@ import { Separator } from '@/components/ui/separator'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { formatQuota } from '@/lib/format'
 import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
+import { AlipayQrDialog } from '@/features/wallet/components/dialogs/alipay-qr-dialog'
+import type { AlipayQrOrderData } from '@/features/wallet/types'
 
 import {
   paySubscriptionStripe,
   paySubscriptionCreem,
   paySubscriptionEpay,
   paySubscriptionWaffoPancake,
+  paySubscriptionAlipay,
   paySubscriptionBalance,
 } from '../../api'
 import { formatDuration, formatResetPeriod } from '../../lib'
@@ -67,6 +70,8 @@ export interface SubscriptionPurchaseDialogProps {
   enableStripe?: boolean
   enableCreem?: boolean
   enableWaffoPancake?: boolean
+  enableAlipay?: boolean
+  alipayUnitPrice?: number
   enableOnlineTopUp?: boolean
   epayMethods?: PaymentMethod[]
   purchaseLimit?: number
@@ -82,6 +87,10 @@ export function SubscriptionPurchaseDialog(
   const { currency } = useSystemConfig()
   const [paying, setPaying] = useState(false)
   const [selectedEpayMethod, setSelectedEpayMethod] = useState('')
+  const [alipayQrOrder, setAlipayQrOrder] = useState<AlipayQrOrderData | null>(
+    null
+  )
+  const [alipayQrOpen, setAlipayQrOpen] = useState(false)
 
   useEffect(() => {
     if (props.open && props.epayMethods && props.epayMethods.length > 0) {
@@ -110,15 +119,24 @@ export function SubscriptionPurchaseDialog(
   const hasCreem = props.enableCreem && !!plan.creem_product_id
   const hasWaffoPancake =
     props.enableWaffoPancake && !!plan.waffo_pancake_product_id
+  const hasAlipay = Boolean(props.enableAlipay)
   const hasEpay =
     props.enableOnlineTopUp && (props.epayMethods || []).length > 0
-  const hasAnyPayment = hasStripe || hasCreem || hasWaffoPancake || hasEpay
+  const hasAnyPayment =
+    hasStripe || hasCreem || hasWaffoPancake || hasAlipay || hasEpay
   const selectedEpayMethodLabel =
     (props.epayMethods || []).find((m) => m.type === selectedEpayMethod)
       ?.name ||
     selectedEpayMethod ||
     t('Select payment method')
   const price = Number(plan.price_amount || 0).toFixed(2)
+  const effectiveAlipayRate =
+    props.alipayUnitPrice && props.alipayUnitPrice > 0
+      ? props.alipayUnitPrice
+      : 1
+  const alipayCnyPrice = (
+    Number(plan.price_amount || 0) * effectiveAlipayRate
+  ).toFixed(2)
   const quotaPerUnit =
     currency?.quotaPerUnit && currency.quotaPerUnit > 0
       ? currency.quotaPerUnit
@@ -187,6 +205,27 @@ export function SubscriptionPurchaseDialog(
       if (res.message === 'success' && res.data?.checkout_url) {
         toast.success(t('Redirecting to payment page...'))
         window.location.href = res.data.checkout_url
+      } else {
+        toast.error(
+          res.message && res.message !== 'success'
+            ? res.message
+            : t('Payment request failed')
+        )
+      }
+    } catch {
+      toast.error(t('Payment request failed'))
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  const handlePayAlipay = async () => {
+    setPaying(true)
+    try {
+      const res = await paySubscriptionAlipay(purchaseRequest)
+      if (res.message === 'success' && res.data?.qr_code) {
+        setAlipayQrOrder(res.data)
+        setAlipayQrOpen(true)
       } else {
         toast.error(
           res.message && res.message !== 'success'
@@ -410,8 +449,18 @@ export function SubscriptionPurchaseDialog(
             <p className='text-muted-foreground text-xs'>
               {t('Select payment method')}
             </p>
-            {(hasStripe || hasCreem || hasWaffoPancake) && (
-              <div className='grid grid-cols-2 gap-2 sm:flex'>
+            {(hasAlipay || hasStripe || hasCreem || hasWaffoPancake) && (
+              <div className='grid grid-cols-2 gap-2 sm:flex sm:flex-wrap'>
+                {hasAlipay && (
+                  <Button
+                    variant='outline'
+                    className='flex-1'
+                    onClick={handlePayAlipay}
+                    disabled={paying || limitReached}
+                  >
+                    {t('Alipay')} (¥{alipayCnyPrice})
+                  </Button>
+                )}
                 {hasStripe && (
                   <Button
                     variant='outline'
@@ -479,6 +528,16 @@ export function SubscriptionPurchaseDialog(
           </div>
         )}
       </div>
+
+      <AlipayQrDialog
+        open={alipayQrOpen}
+        onOpenChange={setAlipayQrOpen}
+        order={alipayQrOrder}
+        onPaid={async () => {
+          await props.onPurchaseSuccess?.()
+          props.onOpenChange(false)
+        }}
+      />
     </Dialog>
   )
 }

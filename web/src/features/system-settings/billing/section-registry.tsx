@@ -178,6 +178,23 @@ const BILLING_SECTIONS = [
         }}
         waffoPancakeProvisionedStoreID={settings.WaffoPancakeStoreID ?? ''}
         waffoPancakeProvisionedProductID={settings.WaffoPancakeProductID ?? ''}
+        alipayDefaultValues={{
+          AlipayEnabled: settings.AlipayEnabled ?? false,
+          AlipaySandbox: settings.AlipaySandbox ?? false,
+          AlipaySignMode: settings.AlipaySignMode || 'cert',
+          AlipayAppId: settings.AlipayAppId ?? '',
+          AlipayPrivateKey: settings.AlipayPrivateKey ?? '',
+          AlipayAppCert: settings.AlipayAppCert ?? '',
+          AlipayPublicCert: settings.AlipayPublicCert ?? '',
+          AlipayRootCert: settings.AlipayRootCert ?? '',
+          AlipayPublicKey: settings.AlipayPublicKey ?? '',
+          AlipayUnitPrice: settings.AlipayUnitPrice ?? 0,
+          AlipayMinTopUp: settings.AlipayMinTopUp ?? 1,
+        }}
+        alipayPrivateKeyConfigured={
+          settings.AlipayPrivateKeyConfigured ?? false
+        }
+        alipayPublicKeyConfigured={settings.AlipayPublicKeyConfigured ?? false}
         complianceDefaults={{
           confirmed: settings['payment_setting.compliance_confirmed'] ?? false,
           termsVersion:

@@ -47,4 +47,37 @@ describe('payment amount routing', () => {
     assert.equal(amount, 18.75)
     assert.deepEqual(calls, ['waffo:120'])
   })
+
+  test('uses the dedicated Alipay QR CNY amount calculator', async () => {
+    const calls: string[] = []
+    const amount = await requestPaymentAmount(
+      10,
+      PAYMENT_TYPES.ALIPAY_QRCODE,
+      {
+        regular: async () => {
+          calls.push('regular')
+          return { success: true, data: '1' }
+        },
+        stripe: async () => {
+          calls.push('stripe')
+          return { success: true, data: '2' }
+        },
+        waffo: async () => {
+          calls.push('waffo')
+          return { success: true, data: '3' }
+        },
+        waffoPancake: async () => {
+          calls.push('pancake')
+          return { success: true, data: '4' }
+        },
+        alipayQr: async (request) => {
+          calls.push(`alipayQr:${request.amount}`)
+          return { message: 'success', data: '73.00' }
+        },
+      }
+    )
+
+    assert.equal(amount, 73)
+    assert.deepEqual(calls, ['alipayQr:10'])
+  })
 })

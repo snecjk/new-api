@@ -27,8 +27,12 @@ func ValidateSubscriptionRPMReceipt(tradeNo, provider, amount, currency string) 
 	if order.PaymentProvider != provider {
 		return ErrPaymentMethodMismatch
 	}
+	expectedCurrency := "USD"
+	if provider == PaymentProviderAlipay {
+		expectedCurrency = "CNY"
+	}
 	paid, err := decimal.NewFromString(amount)
-	if err != nil || !strings.EqualFold(currency, "USD") || !paid.Equal(decimal.NewFromFloat(order.Money).Round(2)) {
+	if err != nil || !strings.EqualFold(currency, expectedCurrency) || !paid.Equal(decimal.NewFromFloat(order.Money).Round(2)) {
 		return errors.New("RPM payment amount or currency mismatch")
 	}
 	return nil

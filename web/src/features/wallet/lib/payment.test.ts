@@ -22,6 +22,7 @@ import { describe, test } from 'node:test'
 import { PAYMENT_TYPES } from '../constants'
 import {
   dispatchSelectedPayment,
+  isAlipayQrPayment,
   isStripePayment,
   isWaffoPayment,
   isWaffoPancakePayment,
@@ -34,6 +35,8 @@ describe('payment type classification', () => {
     assert.equal(isWaffoPancakePayment(PAYMENT_TYPES.WAFFO_PANCAKE), true)
     assert.equal(isWaffoPancakePayment(PAYMENT_TYPES.WAFFO), false)
     assert.equal(isStripePayment(PAYMENT_TYPES.STRIPE), true)
+    assert.equal(isAlipayQrPayment(PAYMENT_TYPES.ALIPAY_QRCODE), true)
+    assert.equal(isAlipayQrPayment(PAYMENT_TYPES.ALIPAY), false)
   })
 })
 
@@ -82,5 +85,35 @@ describe('payment dispatch', () => {
 
     assert.equal(success, false)
     assert.equal(called, false)
+  })
+
+  test('dispatches native Alipay QR orders to the dedicated QR processor', async () => {
+    const calls: string[] = []
+    const success = await dispatchSelectedPayment(
+      { name: '支付宝', type: PAYMENT_TYPES.ALIPAY_QRCODE },
+      50,
+      null,
+      {
+        regular: async () => {
+          calls.push('regular')
+          return false
+        },
+        waffo: async () => {
+          calls.push('waffo')
+          return false
+        },
+        waffoPancake: async () => {
+          calls.push('pancake')
+          return false
+        },
+        alipayQr: async (amount) => {
+          calls.push(`alipayQr:${amount}`)
+          return true
+        },
+      }
+    )
+
+    assert.equal(success, true)
+    assert.deepEqual(calls, ['alipayQr:50'])
   })
 })

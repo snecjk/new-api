@@ -22,7 +22,7 @@
 
 ## Impact
 
-- **后端依赖**：引入 Go 社区成熟的支付宝官方协议 SDK `github.com/smartwalle/alipay/v3`（仅依赖 Go 标准加密库，不引入重型传递依赖，不影响 `relaykit/` 模块独立性）。
+- **后端依赖**：基于 Go 标准库（`crypto/x509`、`crypto/rsa`、`crypto/sha256`、`crypto/md5`、`net/http`）原生实现支付宝 OpenAPI 公钥证书加签与验签协议，零新增第三方模块依赖，离线环境可直接构建，不影响 `relaykit/` 模块独立性。
 - **后端模块**：
   - `setting/payment_alipay.go`、`model/option.go`、`controller/payment_webhook_availability.go`：支付宝配置项注册、私钥自动脱敏与网关启用状态判定。
   - `service/alipay.go`：支付宝客户端构建（公钥证书文本加载 / 普通公钥加载 / 沙箱切换）、预下单 `TradePreCreate`、异步回调验签 `DecodeNotification` 与主动查单 `TradeQuery`。

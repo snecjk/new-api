@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 
 import {
   calculateAmount,
+  calculateAlipayAmount,
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
@@ -30,6 +31,7 @@ import {
   isApiSuccess,
 } from '../api'
 import {
+  isAlipayQrPayment,
   isStripePayment,
   isWaffoPayment,
   isWaffoPancakePayment,
@@ -48,6 +50,7 @@ export interface PaymentAmountCalculators {
   stripe: AmountCalculator
   waffo: AmountCalculator
   waffoPancake: AmountCalculator
+  alipayQr?: AmountCalculator
 }
 
 const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
@@ -55,6 +58,7 @@ const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
   stripe: calculateStripeAmount,
   waffo: calculateWaffoAmount,
   waffoPancake: calculateWaffoPancakeAmount,
+  alipayQr: calculateAlipayAmount,
 }
 
 export async function requestPaymentAmount(
@@ -69,6 +73,8 @@ export async function requestPaymentAmount(
     calculator = calculators.waffo
   } else if (isWaffoPancakePayment(paymentType)) {
     calculator = calculators.waffoPancake
+  } else if (isAlipayQrPayment(paymentType) && calculators.alipayQr) {
+    calculator = calculators.alipayQr
   }
 
   const response = await calculator({ amount: topupAmount })

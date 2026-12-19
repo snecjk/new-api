@@ -108,3 +108,30 @@ func isEpayWebhookConfigured() bool {
 func isEpayWebhookEnabled() bool {
 	return isEpayTopUpEnabled()
 }
+
+func isAlipayTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() {
+		return false
+	}
+	if !setting.AlipayEnabled {
+		return false
+	}
+	return isAlipayWebhookConfigured()
+}
+
+func isAlipayWebhookConfigured() bool {
+	if strings.TrimSpace(setting.AlipayAppId) == "" ||
+		strings.TrimSpace(setting.AlipayPrivateKey) == "" {
+		return false
+	}
+	if strings.TrimSpace(setting.AlipaySignMode) == setting.AlipaySignModeKey {
+		return strings.TrimSpace(setting.AlipayPublicKey) != ""
+	}
+	return strings.TrimSpace(setting.AlipayAppCert) != "" &&
+		strings.TrimSpace(setting.AlipayPublicCert) != "" &&
+		strings.TrimSpace(setting.AlipayRootCert) != ""
+}
+
+func isAlipayWebhookEnabled() bool {
+	return isAlipayTopUpEnabled()
+}

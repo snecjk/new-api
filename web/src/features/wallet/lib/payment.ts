@@ -93,10 +93,18 @@ export function isWaffoPancakePayment(paymentType: string): boolean {
   return paymentType === PAYMENT_TYPES.WAFFO_PANCAKE
 }
 
+/**
+ * Check if payment method is native Alipay QR code
+ */
+export function isAlipayQrPayment(paymentType: string): boolean {
+  return paymentType === PAYMENT_TYPES.ALIPAY_QRCODE
+}
+
 export interface PaymentProcessors {
   regular: (topupAmount: number, paymentType: string) => Promise<boolean>
   waffo: (topupAmount: number, payMethodIndex: number) => Promise<boolean>
   waffoPancake: (topupAmount: number) => Promise<boolean>
+  alipayQr?: (topupAmount: number) => Promise<boolean>
 }
 
 export async function dispatchSelectedPayment(
@@ -116,6 +124,10 @@ export async function dispatchSelectedPayment(
     return processors.waffoPancake(topupAmount)
   }
 
+  if (isAlipayQrPayment(paymentMethod.type) && processors.alipayQr) {
+    return processors.alipayQr(topupAmount)
+  }
+
   return processors.regular(topupAmount, paymentMethod.type)
 }
 
@@ -130,6 +142,10 @@ export function getDefaultPaymentType(topupInfo: TopupInfo | null): string {
   // Return first available payment method or default
   if (topupInfo.pay_methods?.length > 0) {
     return topupInfo.pay_methods[0].type
+  }
+
+  if (topupInfo.enable_alipay_topup) {
+    return PAYMENT_TYPES.ALIPAY_QRCODE
   }
 
   if (topupInfo.enable_stripe_topup) {
@@ -157,6 +173,10 @@ export function getMinTopupAmount(topupInfo: TopupInfo | null): number {
 
   if (topupInfo.enable_online_topup) {
     return topupInfo.min_topup
+  }
+
+  if (topupInfo.enable_alipay_topup) {
+    return topupInfo.alipay_min_topup || DEFAULT_MIN_TOPUP
   }
 
   if (topupInfo.enable_stripe_topup) {

@@ -1,6 +1,7 @@
 {
   "Actual Credited": "Actual Credited",
   "Admin only: simulate a topup without a real payment channel": "Admin only: simulate a topup without a real payment channel",
+  "Alipay AppID": "Alipay AppID",
   "Amount (USD)": "Amount (USD)",
   "Create a simulated topup for testing. No real payment channel is used.": "Create a simulated topup for testing. No real payment channel is used.",
   "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)": "Multiplier applied to the USD topup amount when crediting quota (1 = no bonus)",

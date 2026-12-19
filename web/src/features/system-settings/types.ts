@@ -325,6 +325,19 @@ export type BillingSettings = {
   // section (saved via /api/option/waffo-pancake/save).
   WaffoPancakeStoreID: string
   WaffoPancakeProductID: string
+  AlipayEnabled: boolean
+  AlipaySandbox: boolean
+  AlipaySignMode: string
+  AlipayAppId: string
+  AlipayPrivateKey: string
+  AlipayAppCert: string
+  AlipayPublicCert: string
+  AlipayRootCert: string
+  AlipayPublicKey: string
+  AlipayUnitPrice: number
+  AlipayMinTopUp: number
+  AlipayPrivateKeyConfigured: boolean
+  AlipayPublicKeyConfigured: boolean
   'checkin_setting.enabled': boolean
   'checkin_setting.min_quota': number
   'checkin_setting.max_quota': number

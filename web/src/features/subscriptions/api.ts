@@ -166,6 +166,18 @@ export async function paySubscriptionWaffoPancake(
   return res.data
 }
 
+export async function paySubscriptionAlipay(data: SubscriptionPayRequest): Promise<
+  ApiResponse<{
+    trade_no: string
+    qr_code: string
+    pay_money: string
+    expires_at: number
+  }>
+> {
+  const res = await api.post('/api/subscription/alipay/pay', data)
+  return res.data
+}
+
 export async function paySubscriptionBalance(
   data: SubscriptionPayRequest
 ): Promise<SubscriptionPayResponse> {

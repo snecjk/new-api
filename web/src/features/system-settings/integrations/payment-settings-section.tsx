@@ -70,6 +70,10 @@ import {
 } from './utils'
 import { saveWaffoPancakeConfig } from './waffo-pancake-api'
 import {
+  AlipaySettingsSection,
+  type AlipaySettingsValues,
+} from './alipay-settings-section'
+import {
   WaffoPancakeSettingsSection,
   type WaffoPancakeBinding,
   type WaffoPancakeSettingsValues,
@@ -176,13 +180,26 @@ const paymentSchema = z.object({
   WaffoPancakeMerchantID: z.string(),
   WaffoPancakePrivateKey: z.string(),
   WaffoPancakeReturnURL: z.string(),
+  AlipayEnabled: z.boolean(),
+  AlipaySandbox: z.boolean(),
+  AlipaySignMode: z.string(),
+  AlipayAppId: z.string(),
+  AlipayPrivateKey: z.string(),
+  AlipayAppCert: z.string(),
+  AlipayPublicCert: z.string(),
+  AlipayRootCert: z.string(),
+  AlipayPublicKey: z.string(),
+  AlipayUnitPrice: z.coerce.number().min(0),
+  AlipayMinTopUp: z.coerce.number().min(1),
 })
 
 type PaymentFormValues = z.infer<typeof paymentSchema>
 type WaffoFormFieldValues = Omit<WaffoSettingsValues, 'WaffoPayMethods'>
 type PaymentBaseFormValues = Omit<
   PaymentFormValues,
-  keyof WaffoFormFieldValues | keyof WaffoPancakeSettingsValues
+  | keyof WaffoFormFieldValues
+  | keyof WaffoPancakeSettingsValues
+  | keyof AlipaySettingsValues
 >
 
 const CURRENT_COMPLIANCE_TERMS_VERSION = 'v1'
@@ -201,6 +218,9 @@ type PaymentSettingsSectionProps = {
   waffoPancakeDefaultValues: WaffoPancakeSettingsValues
   waffoPancakeProvisionedStoreID?: string
   waffoPancakeProvisionedProductID?: string
+  alipayDefaultValues: AlipaySettingsValues
+  alipayPrivateKeyConfigured?: boolean
+  alipayPublicKeyConfigured?: boolean
   complianceDefaults: PaymentComplianceDefaults
 }
 
@@ -219,6 +239,9 @@ export function PaymentSettingsSection({
   waffoPancakeDefaultValues,
   waffoPancakeProvisionedStoreID,
   waffoPancakeProvisionedProductID,
+  alipayDefaultValues,
+  alipayPrivateKeyConfigured = false,
+  alipayPublicKeyConfigured = false,
   complianceDefaults,
 }: PaymentSettingsSectionProps) {
   const { t } = useTranslation()
@@ -229,8 +252,14 @@ export function PaymentSettingsSection({
       ...defaultValues,
       ...waffoDefaultValues,
       ...waffoPancakeDefaultValues,
+      ...alipayDefaultValues,
     }),
-    [defaultValues, waffoDefaultValues, waffoPancakeDefaultValues]
+    [
+      defaultValues,
+      waffoDefaultValues,
+      waffoPancakeDefaultValues,
+      alipayDefaultValues,
+    ]
   )
   const initialRef = React.useRef(initialFormValues)
   const defaultsSignature = React.useMemo(
@@ -404,6 +433,19 @@ export function PaymentSettingsSection({
     [setPaymentValue]
   )
 
+  const setAlipayValue = React.useCallback(
+    <K extends keyof AlipaySettingsValues>(
+      key: K,
+      value: AlipaySettingsValues[K]
+    ) => {
+      setPaymentValue(
+        key as keyof PaymentFormValues,
+        value as PaymentFormValues[keyof PaymentFormValues]
+      )
+    },
+    [setPaymentValue]
+  )
+
   React.useEffect(() => {
     const parsedDefaults = JSON.parse(defaultsSignature) as PaymentFormValues
     initialRef.current = parsedDefaults
@@ -457,6 +499,17 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         values.WaffoPancakeReturnURL.trim()
       ),
+      AlipayEnabled: values.AlipayEnabled,
+      AlipaySandbox: values.AlipaySandbox,
+      AlipaySignMode: values.AlipaySignMode === 'key' ? 'key' : 'cert',
+      AlipayAppId: values.AlipayAppId.trim(),
+      AlipayPrivateKey: values.AlipayPrivateKey.trim(),
+      AlipayAppCert: values.AlipayAppCert.trim(),
+      AlipayPublicCert: values.AlipayPublicCert.trim(),
+      AlipayRootCert: values.AlipayRootCert.trim(),
+      AlipayPublicKey: values.AlipayPublicKey.trim(),
+      AlipayUnitPrice: values.AlipayUnitPrice,
+      AlipayMinTopUp: values.AlipayMinTopUp,
     }
 
     const initial = {
@@ -504,6 +557,18 @@ export function PaymentSettingsSection({
       WaffoPancakeReturnURL: removeTrailingSlash(
         initialRef.current.WaffoPancakeReturnURL.trim()
       ),
+      AlipayEnabled: initialRef.current.AlipayEnabled,
+      AlipaySandbox: initialRef.current.AlipaySandbox,
+      AlipaySignMode:
+        initialRef.current.AlipaySignMode === 'key' ? 'key' : 'cert',
+      AlipayAppId: initialRef.current.AlipayAppId.trim(),
+      AlipayPrivateKey: initialRef.current.AlipayPrivateKey.trim(),
+      AlipayAppCert: initialRef.current.AlipayAppCert.trim(),
+      AlipayPublicCert: initialRef.current.AlipayPublicCert.trim(),
+      AlipayRootCert: initialRef.current.AlipayRootCert.trim(),
+      AlipayPublicKey: initialRef.current.AlipayPublicKey.trim(),
+      AlipayUnitPrice: initialRef.current.AlipayUnitPrice,
+      AlipayMinTopUp: initialRef.current.AlipayMinTopUp,
     }
 
     const updates: Array<{ key: string; value: string | number | boolean }> = []
@@ -701,6 +766,46 @@ export function PaymentSettingsSection({
       updates.push({ key: 'WaffoPayMethods', value: sanitized.WaffoPayMethods })
     }
 
+    if (sanitized.AlipayEnabled !== initial.AlipayEnabled) {
+      updates.push({ key: 'AlipayEnabled', value: sanitized.AlipayEnabled })
+    }
+    if (sanitized.AlipaySandbox !== initial.AlipaySandbox) {
+      updates.push({ key: 'AlipaySandbox', value: sanitized.AlipaySandbox })
+    }
+    if (sanitized.AlipaySignMode !== initial.AlipaySignMode) {
+      updates.push({ key: 'AlipaySignMode', value: sanitized.AlipaySignMode })
+    }
+    if (sanitized.AlipayAppId !== initial.AlipayAppId) {
+      updates.push({ key: 'AlipayAppId', value: sanitized.AlipayAppId })
+    }
+    if (sanitized.AlipayPrivateKey) {
+      updates.push({
+        key: 'AlipayPrivateKey',
+        value: sanitized.AlipayPrivateKey,
+      })
+    }
+    if (sanitized.AlipayAppCert !== initial.AlipayAppCert) {
+      updates.push({ key: 'AlipayAppCert', value: sanitized.AlipayAppCert })
+    }
+    if (sanitized.AlipayPublicCert !== initial.AlipayPublicCert) {
+      updates.push({
+        key: 'AlipayPublicCert',
+        value: sanitized.AlipayPublicCert,
+      })
+    }
+    if (sanitized.AlipayRootCert !== initial.AlipayRootCert) {
+      updates.push({ key: 'AlipayRootCert', value: sanitized.AlipayRootCert })
+    }
+    if (sanitized.AlipayPublicKey) {
+      updates.push({ key: 'AlipayPublicKey', value: sanitized.AlipayPublicKey })
+    }
+    if (sanitized.AlipayUnitPrice !== initial.AlipayUnitPrice) {
+      updates.push({ key: 'AlipayUnitPrice', value: sanitized.AlipayUnitPrice })
+    }
+    if (sanitized.AlipayMinTopUp !== initial.AlipayMinTopUp) {
+      updates.push({ key: 'AlipayMinTopUp', value: sanitized.AlipayMinTopUp })
+    }
+
     const hasWaffoPancakeChanges =
       sanitized.WaffoPancakeMerchantID !== initial.WaffoPancakeMerchantID ||
       sanitized.WaffoPancakePrivateKey.length > 0 ||
@@ -795,6 +900,19 @@ export function PaymentSettingsSection({
     WaffoPancakePrivateKey: currentFormValues.WaffoPancakePrivateKey,
     WaffoPancakeReturnURL: currentFormValues.WaffoPancakeReturnURL,
   }
+  const alipayValues: AlipaySettingsValues = {
+    AlipayEnabled: currentFormValues.AlipayEnabled,
+    AlipaySandbox: currentFormValues.AlipaySandbox,
+    AlipaySignMode: currentFormValues.AlipaySignMode,
+    AlipayAppId: currentFormValues.AlipayAppId,
+    AlipayPrivateKey: currentFormValues.AlipayPrivateKey,
+    AlipayAppCert: currentFormValues.AlipayAppCert,
+    AlipayPublicCert: currentFormValues.AlipayPublicCert,
+    AlipayRootCert: currentFormValues.AlipayRootCert,
+    AlipayPublicKey: currentFormValues.AlipayPublicKey,
+    AlipayUnitPrice: currentFormValues.AlipayUnitPrice,
+    AlipayMinTopUp: currentFormValues.AlipayMinTopUp,
+  }
 
   return (
     <SettingsSection title={t('Payment Gateway')}>
@@ -877,8 +995,9 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[50rem] grid-cols-7'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
+                <TabsTrigger value='alipay'>{t('Alipay')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
@@ -1615,6 +1734,15 @@ export function PaymentSettingsSection({
                 selectedBinding={waffoPancakeSelection}
                 savedBinding={waffoPancakeSavedBinding}
                 onSelectedBindingChange={setWaffoPancakeSelection}
+              />
+            </TabsContent>
+
+            <TabsContent value='alipay' className={paymentTabContentClassName}>
+              <AlipaySettingsSection
+                values={alipayValues}
+                privateKeyConfigured={alipayPrivateKeyConfigured}
+                publicKeyConfigured={alipayPublicKeyConfigured}
+                onValueChange={setAlipayValue}
               />
             </TabsContent>
 

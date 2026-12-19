@@ -47,6 +47,12 @@ func TestSubscriptionRPMOrdersSnapshotConcurrentCompletionAndExpiry(t *testing.T
 	assert.Error(t, ValidateSubscriptionRPMReceipt(order.TradeNo, PaymentProviderStripe, "2", "CNY"))
 	assert.ErrorIs(t, ValidateSubscriptionRPMReceipt(order.TradeNo, PaymentProviderCreem, "2", "USD"), ErrPaymentMethodMismatch)
 	require.NoError(t, ValidateSubscriptionRPMReceipt(order.TradeNo, PaymentProviderStripe, "2", "USD"))
+
+	alipayOrder := SubscriptionOrder{UserId: 171, PlanId: plan.Id, Purpose: SubscriptionOrderRPM, UserSubscriptionId: sub.Id, RPMTierId: plan.RPMTiers[0].Id, RPMIncrement: 10, Money: 14.60, TradeNo: "rpm-alipay-cny", PaymentProvider: PaymentProviderAlipay, PaymentMethod: PaymentMethodAlipay, Status: common.TopUpStatusPending}
+	require.NoError(t, alipayOrder.Insert())
+	assert.Error(t, ValidateSubscriptionRPMReceipt(alipayOrder.TradeNo, PaymentProviderAlipay, "14.60", "USD"))
+	assert.Error(t, ValidateSubscriptionRPMReceipt(alipayOrder.TradeNo, PaymentProviderAlipay, "14.59", "CNY"))
+	require.NoError(t, ValidateSubscriptionRPMReceipt(alipayOrder.TradeNo, PaymentProviderAlipay, "14.60", "CNY"))
 	var wg sync.WaitGroup
 	errors := make(chan error, 2)
 	for i := 0; i < 2; i++ {

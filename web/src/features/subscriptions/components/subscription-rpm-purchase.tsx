@@ -39,6 +39,8 @@ type Props = Pick<
   | 'enableStripe'
   | 'enableCreem'
   | 'enableWaffoPancake'
+  | 'enableAlipay'
+  | 'alipayUnitPrice'
   | 'enableOnlineTopUp'
   | 'epayMethods'
   | 'userQuota'
