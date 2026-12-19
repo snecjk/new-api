@@ -90,6 +90,15 @@ func buildAlipayNotifyURL() string {
 	return base + "/api/alipay/notify"
 }
 
+func isAlipayAmountExceedingQuotaLimit(amount int64) bool {
+	normalized := normalizeAlipayTopUpAmount(amount)
+	if normalized <= 0 {
+		return false
+	}
+	projectedQuota := float64(normalized) * common.QuotaPerUnit * operation_setting.GetTopupUsdMultiplier()
+	return projectedQuota > float64(common.MaxQuota)
+}
+
 func RequestAlipayAmount(c *gin.Context) {
 	var req AlipayPayRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -100,6 +109,10 @@ func RequestAlipayAmount(c *gin.Context) {
 	minTopup := getAlipayMinTopup()
 	if req.Amount < minTopup {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minTopup)})
+		return
+	}
+	if isAlipayAmountExceedingQuotaLimit(req.Amount) {
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "单次充值数量超出系统上限"})
 		return
 	}
 
@@ -137,6 +150,10 @@ func RequestAlipayPay(c *gin.Context) {
 	minTopup := getAlipayMinTopup()
 	if req.Amount < minTopup {
 		c.JSON(http.StatusOK, gin.H{"message": "error", "data": fmt.Sprintf("充值数量不能小于 %d", minTopup)})
+		return
+	}
+	if isAlipayAmountExceedingQuotaLimit(req.Amount) {
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "单次充值数量超出系统上限"})
 		return
 	}
 

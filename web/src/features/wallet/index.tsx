@@ -174,6 +174,18 @@ export function Wallet(props: WalletProps) {
     return selectedPaymentMethod?.type || getDefaultPaymentType(topupInfo)
   }, [selectedPaymentMethod, topupInfo])
 
+  const currentPaymentType = getCurrentPaymentType()
+  const effectivePresetPriceRatio = useMemo(() => {
+    if (
+      currentPaymentType === PAYMENT_TYPES.ALIPAY_QRCODE &&
+      topupInfo?.alipay_unit_price &&
+      topupInfo.alipay_unit_price > 0
+    ) {
+      return topupInfo.alipay_unit_price
+    }
+    return (status?.price as number) || 1
+  }, [currentPaymentType, topupInfo?.alipay_unit_price, status?.price])
+
   // Handle preset selection
   const handleSelectPreset = (preset: PresetAmount) => {
     setTopupAmount(preset.value)
@@ -356,8 +368,9 @@ export function Wallet(props: WalletProps) {
                   redeeming={redeeming}
                   topupLink={topupInfo?.topup_link}
                   loading={topupLoading}
-                  priceRatio={(status?.price as number) || 1}
+                  priceRatio={effectivePresetPriceRatio}
                   usdExchangeRate={effectiveUsdExchangeRate}
+                  currentPaymentType={currentPaymentType}
                   onOpenBilling={() => setBillingDialogOpen(true)}
                   creemProducts={topupInfo?.creem_products}
                   enableCreemTopup={topupInfo?.enable_creem_topup}

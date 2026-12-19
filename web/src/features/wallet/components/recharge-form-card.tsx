@@ -47,6 +47,8 @@ import { cn } from '@/lib/utils'
 
 import {
   formatCurrency,
+  formatPaymentCurrency,
+  isCnyPaymentType,
   getDiscountLabel,
   getPaymentIcon,
   getMinTopupAmount,
@@ -90,6 +92,7 @@ interface RechargeFormCardProps {
   onWaffoMethodSelect?: (method: WaffoPayMethod, index: number) => void
   enableWaffoPancakeTopup?: boolean
   topupUsdMultiplier?: number
+  currentPaymentType?: string
   onOpenSimulate?: () => void
 }
 
@@ -122,6 +125,7 @@ export function RechargeFormCard({
   onWaffoMethodSelect,
   enableWaffoPancakeTopup,
   topupUsdMultiplier = 1,
+  currentPaymentType,
   onOpenSimulate,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
@@ -266,7 +270,7 @@ export function RechargeFormCard({
                         preset.discount ||
                         topupInfo?.discount?.[preset.value] ||
                         1.0
-                      const { displayValue, actualPrice, hasDiscount } =
+                      const { actualPrice, hasDiscount } =
                         calculatePresetPricing(
                           preset.value,
                           priceRatio,
@@ -286,8 +290,11 @@ export function RechargeFormCard({
                           onClick={() => onSelectPreset(preset)}
                         >
                           <div className='flex w-full items-start justify-between gap-2'>
-                            <div className='text-base leading-tight font-semibold sm:text-lg'>
-                              {formatNumber(displayValue)}
+                            <div className='flex items-baseline gap-1 text-base leading-tight font-semibold sm:text-lg'>
+                              <span>${formatNumber(preset.value)}</span>
+                              <span className='text-muted-foreground text-[11px] font-medium'>
+                                USD
+                              </span>
                             </div>
                             {hasDiscount && (
                               <span className='shrink-0 rounded bg-green-500/10 px-1 py-0.5 text-[10px] leading-none font-medium text-green-600'>
@@ -297,7 +304,9 @@ export function RechargeFormCard({
                           </div>
                           <div className='mt-1 flex w-full flex-col gap-0.5'>
                             <div className='text-muted-foreground text-xs leading-tight'>
-                              Pay {formatCurrency(actualPrice)}
+                              {isCnyPaymentType(currentPaymentType)
+                                ? `${t('Pay')} ¥${formatCurrency(actualPrice)} ${t('CNY')}`
+                                : `${t('Pay')} ${formatPaymentCurrency(actualPrice, currentPaymentType)}`}
                             </div>
                             {topupUsdMultiplier !== 1 && (
                               <div className='inline-flex w-fit items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] leading-none font-medium text-emerald-600 tabular-nums dark:text-emerald-400'>
@@ -320,27 +329,42 @@ export function RechargeFormCard({
                   htmlFor='topup-amount'
                   className='text-muted-foreground text-xs font-medium tracking-wider uppercase'
                 >
-                  {t('Custom Amount')}
+                  {t('Custom Amount (USD)')}
                 </Label>
-                <div className='grid grid-cols-[minmax(0,1fr)_minmax(110px,0.55fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'>
-                  <Input
-                    id='topup-amount'
-                    type='number'
-                    value={localAmount}
-                    onChange={(e) => handleAmountChange(e.target.value)}
-                    min={minTopup}
-                    placeholder={`Minimum ${minTopup}`}
-                    className='h-9 text-base sm:h-10 sm:text-lg'
-                  />
-                  <div className='bg-muted/30 flex min-h-9 items-center justify-between gap-2 rounded-md border px-3 lg:min-w-52'>
+                <div className='grid grid-cols-[minmax(0,1fr)_minmax(140px,0.65fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center'>
+                  <div className='relative flex items-center'>
+                    <span className='text-muted-foreground pointer-events-none absolute left-3 text-sm font-medium'>
+                      $
+                    </span>
+                    <Input
+                      id='topup-amount'
+                      type='number'
+                      value={localAmount}
+                      onChange={(e) => handleAmountChange(e.target.value)}
+                      min={minTopup}
+                      placeholder={t('Minimum ${{amount}} USD', {
+                        amount: minTopup,
+                      })}
+                      className='h-9 pr-12 pl-7 text-base sm:h-10 sm:text-lg'
+                    />
+                    <span className='text-muted-foreground pointer-events-none absolute right-3 text-xs font-medium'>
+                      USD
+                    </span>
+                  </div>
+                  <div className='bg-muted/30 flex min-h-9 items-center justify-between gap-2 rounded-md border px-3 lg:min-w-64'>
                     <span className='text-muted-foreground truncate text-xs'>
-                      {t('Amount to pay:')}
+                      {isCnyPaymentType(currentPaymentType)
+                        ? t('Amount to pay (CNY):')
+                        : t('Amount to pay:')}
                     </span>
                     {calculating ? (
                       <Skeleton className='h-5 w-16' />
                     ) : (
-                      <span className='text-sm font-semibold'>
-                        {formatCurrency(paymentAmount)}
+                      <span className='text-sm font-semibold tabular-nums'>
+                        {formatPaymentCurrency(
+                          paymentAmount,
+                          currentPaymentType
+                        )}
                       </span>
                     )}
                   </div>

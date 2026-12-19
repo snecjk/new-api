@@ -30,10 +30,14 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatCurrencyFromUSD, formatLocalCurrencyAmount } from '@/lib/currency'
+import { formatCurrencyFromUSD } from '@/lib/currency'
 
 import { DEFAULT_DISCOUNT_RATE } from '../../constants'
-import { formatCurrency, getPaymentIcon } from '../../lib'
+import {
+  formatPaymentCurrency,
+  getPaymentIcon,
+  isCnyPaymentType,
+} from '../../lib'
 import type { PaymentMethod } from '../../types'
 
 interface PaymentConfirmDialogProps {
@@ -60,7 +64,6 @@ export function PaymentConfirmDialog({
   calculating,
   processing,
   discountRate = DEFAULT_DISCOUNT_RATE,
-  usdExchangeRate = 1,
   topupUsdMultiplier = 1,
 }: PaymentConfirmDialogProps) {
   const { t } = useTranslation()
@@ -83,14 +86,10 @@ export function PaymentConfirmDialog({
         <div className='space-y-3 py-3 sm:space-y-4 sm:py-4'>
           <div className='flex items-center justify-between'>
             <span className='text-muted-foreground text-sm'>
-              {t('Topup Amount')}
+              {t('Topup Amount (USD)')}
             </span>
-            <span className='text-lg font-semibold'>
-              {formatLocalCurrencyAmount(topupAmount * usdExchangeRate, {
-                digitsLarge: 2,
-                digitsSmall: 2,
-                abbreviate: false,
-              })}
+            <span className='text-lg font-semibold tabular-nums'>
+              ${Number(topupAmount || 0).toFixed(2)} USD
             </span>
           </div>
 
@@ -107,18 +106,20 @@ export function PaymentConfirmDialog({
 
           <div className='flex items-center justify-between'>
             <span className='text-muted-foreground text-sm'>
-              {t('You Pay')}
+              {isCnyPaymentType(paymentMethod?.type)
+                ? t('You Pay (CNY)')
+                : t('You Pay')}
             </span>
             {calculating ? (
               <Skeleton className='h-6 w-24' />
             ) : (
               <div className='flex items-baseline gap-2'>
-                <span className='text-2xl font-semibold'>
-                  {formatCurrency(paymentAmount)}
+                <span className='text-2xl font-semibold tabular-nums'>
+                  {formatPaymentCurrency(paymentAmount, paymentMethod?.type)}
                 </span>
                 {hasDiscount && (
-                  <span className='text-muted-foreground text-sm line-through'>
-                    {formatCurrency(originalAmount)}
+                  <span className='text-muted-foreground text-sm line-through tabular-nums'>
+                    {formatPaymentCurrency(originalAmount, paymentMethod?.type)}
                   </span>
                 )}
               </div>
@@ -129,8 +130,8 @@ export function PaymentConfirmDialog({
             <div className='bg-muted/50 rounded-lg p-3'>
               <div className='flex items-center justify-between text-sm'>
                 <span className='text-muted-foreground'>{t('You save')}</span>
-                <span className='font-semibold text-green-600'>
-                  {formatCurrency(discountAmount)}
+                <span className='font-semibold text-green-600 tabular-nums'>
+                  {formatPaymentCurrency(discountAmount, paymentMethod?.type)}
                 </span>
               </div>
             </div>

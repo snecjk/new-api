@@ -20,6 +20,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
 import { PAYMENT_TYPES } from '../constants'
+import { formatPaymentCurrency, isCnyPaymentType } from './format'
 import {
   dispatchSelectedPayment,
   isAlipayQrPayment,
@@ -37,6 +38,16 @@ describe('payment type classification', () => {
     assert.equal(isStripePayment(PAYMENT_TYPES.STRIPE), true)
     assert.equal(isAlipayQrPayment(PAYMENT_TYPES.ALIPAY_QRCODE), true)
     assert.equal(isAlipayQrPayment(PAYMENT_TYPES.ALIPAY), false)
+    assert.equal(isCnyPaymentType(PAYMENT_TYPES.ALIPAY_QRCODE), true)
+    assert.equal(isCnyPaymentType(PAYMENT_TYPES.WAFFO_PANCAKE), false)
+    assert.equal(
+      formatPaymentCurrency(1260, PAYMENT_TYPES.ALIPAY_QRCODE),
+      '¥1,260'
+    )
+    assert.equal(
+      formatPaymentCurrency(200, PAYMENT_TYPES.WAFFO_PANCAKE),
+      '$200'
+    )
   })
 })
 

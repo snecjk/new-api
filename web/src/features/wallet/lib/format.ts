@@ -16,11 +16,41 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { DEFAULT_DISCOUNT_RATE } from '../constants'
+import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from '../constants'
 
 // ============================================================================
 // Wallet-specific Formatting Functions
 // ============================================================================
+
+/**
+ * Determine whether a payment type settles in CNY (RMB)
+ */
+export function isCnyPaymentType(paymentType?: string): boolean {
+  if (!paymentType) {
+    return true
+  }
+  return (
+    paymentType !== PAYMENT_TYPES.STRIPE &&
+    paymentType !== PAYMENT_TYPES.CREEM &&
+    paymentType !== PAYMENT_TYPES.WAFFO &&
+    paymentType !== PAYMENT_TYPES.WAFFO_PANCAKE
+  )
+}
+
+/**
+ * Format payment amount with explicit currency prefix (¥ for CNY, $ for USD gateways)
+ */
+export function formatPaymentCurrency(
+  amount: number | string,
+  paymentType?: string
+): string {
+  const formatted = formatCurrency(amount)
+  if (formatted === '-') {
+    return formatted
+  }
+  const symbol = isCnyPaymentType(paymentType) ? '¥' : '$'
+  return `${symbol}${formatted}`
+}
 
 /**
  * Format Creem price with currency symbol (USD/EUR)
