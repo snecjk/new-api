@@ -180,6 +180,8 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.PATCH("/plans/:id", controller.AdminUpdateSubscriptionPlanStatus)
 			subscriptionAdminRoute.POST("/bind", controller.AdminBindSubscription)
 			subscriptionAdminRoute.POST("/plans/:id/subscriptions/reset", controller.AdminResetPlanSubscriptions)
+			subscriptionAdminRoute.POST("/plans/:id/subscriptions/pause", controller.AdminPausePlanSubscriptions)
+			subscriptionAdminRoute.POST("/plans/:id/subscriptions/resume", controller.AdminResumePlanSubscriptions)
 
 			// User subscription management (admin)
 			subscriptionAdminRoute.POST("/users/subscriptions/batch", controller.AdminBatchBindSubscription)
@@ -187,6 +189,8 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.POST("/users/:id/subscriptions", controller.AdminCreateUserSubscription)
 			subscriptionAdminRoute.POST("/users/:id/subscriptions/reset", controller.AdminResetUserSubscriptionsByPlan)
 			subscriptionAdminRoute.POST("/user_subscriptions/:id/invalidate", controller.AdminInvalidateUserSubscription)
+			subscriptionAdminRoute.POST("/user_subscriptions/:id/pause", controller.AdminPauseUserSubscription)
+			subscriptionAdminRoute.POST("/user_subscriptions/:id/resume", controller.AdminResumeUserSubscription)
 			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", controller.AdminDeleteUserSubscription)
 		}
 

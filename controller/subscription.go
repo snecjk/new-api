@@ -18,6 +18,8 @@ import (
 
 type SubscriptionPlanDTO struct {
 	Plan model.SubscriptionPlan `json:"plan"`
+	// PausedSubscriptions counts paused subscriptions under the plan (admin list only).
+	PausedSubscriptions int64 `json:"paused_subscriptions"`
 }
 
 type BillingPreferenceRequest struct {
@@ -141,11 +143,25 @@ func AdminListSubscriptionPlans(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	pausedCounts, err := model.GetPlanPausedSubscriptionCounts(
+		func() []int {
+			ids := make([]int, 0, len(plans))
+			for _, p := range plans {
+				ids = append(ids, p.Id)
+			}
+			return ids
+		}(),
+	)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	result := make([]SubscriptionPlanDTO, 0, len(plans))
 	for _, p := range plans {
 		p.NormalizeDefaults()
 		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
+			Plan:                p,
+			PausedSubscriptions: pausedCounts[p.Id],
 		})
 	}
 	common.ApiSuccess(c, result)
@@ -619,6 +635,97 @@ func AdminResetPlanSubscriptions(c *gin.Context) {
 		"user_count":         result.UserCount,
 		"advance_reset_time": result.AdvanceResetTime,
 	})
+	common.ApiSuccess(c, result)
+}
+
+// AdminPauseUserSubscription pauses one user subscription.
+func AdminPauseUserSubscription(c *gin.Context) {
+	subId, _ := strconv.Atoi(c.Param("id"))
+	if subId <= 0 {
+		common.ApiErrorMsg(c, "无效的订阅ID")
+		return
+	}
+	userId, err := model.AdminPauseUserSubscription(subId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, userId, "subscription.user_pause", map[string]interface{}{
+		"subscription_id": subId,
+	})
+	model.RecordLogWithAdminInfo(userId, model.LogTypeManage, fmt.Sprintf("管理员暂停了订阅 (ID: %d)", subId), auditOperatorInfo(c))
+	common.ApiSuccess(c, nil)
+}
+
+// AdminResumeUserSubscription resumes one paused user subscription.
+func AdminResumeUserSubscription(c *gin.Context) {
+	subId, _ := strconv.Atoi(c.Param("id"))
+	if subId <= 0 {
+		common.ApiErrorMsg(c, "无效的订阅ID")
+		return
+	}
+	msg, userId, err := model.AdminResumeUserSubscription(subId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, userId, "subscription.user_resume", map[string]interface{}{
+		"subscription_id": subId,
+	})
+	model.RecordLogWithAdminInfo(userId, model.LogTypeManage, fmt.Sprintf("管理员恢复了订阅 (ID: %d)", subId), auditOperatorInfo(c))
+	if msg != "" {
+		common.ApiSuccess(c, gin.H{"message": msg})
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+func recordSubscriptionPauseLogs(c *gin.Context, result *model.SubscriptionPauseResult, action string) {
+	adminInfo := auditOperatorInfo(c)
+	content := fmt.Sprintf("管理员暂停了订阅套餐 %s（ID: %d）", result.PlanTitle, result.PlanId)
+	if !result.Paused {
+		content = fmt.Sprintf("管理员恢复了订阅套餐 %s（ID: %d）", result.PlanTitle, result.PlanId)
+	}
+	for _, userId := range result.UserIds {
+		model.RecordLogWithAdminInfo(userId, model.LogTypeManage, content, adminInfo)
+	}
+	recordManageAudit(c, action, map[string]interface{}{
+		"plan_id":    result.PlanId,
+		"plan_title": result.PlanTitle,
+		"count":      len(result.AffectedIds),
+		"user_count": len(result.UserIds),
+	})
+}
+
+// AdminPausePlanSubscriptions pauses every active subscription of a plan.
+func AdminPausePlanSubscriptions(c *gin.Context) {
+	planId, _ := strconv.Atoi(c.Param("id"))
+	if planId <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	result, err := model.AdminSetPlanSubscriptionsPaused(planId, true)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordSubscriptionPauseLogs(c, result, "subscription.plan_pause")
+	common.ApiSuccess(c, result)
+}
+
+// AdminResumePlanSubscriptions resumes every paused subscription of a plan.
+func AdminResumePlanSubscriptions(c *gin.Context) {
+	planId, _ := strconv.Atoi(c.Param("id"))
+	if planId <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	result, err := model.AdminSetPlanSubscriptionsPaused(planId, false)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordSubscriptionPauseLogs(c, result, "subscription.plan_resume")
 	common.ApiSuccess(c, result)
 }
 

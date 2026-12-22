@@ -113,22 +113,32 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
         id: 'enabled',
         header: t('Status'),
         meta: { mobileBadge: true },
-        cell: ({ row }) =>
-          row.original.plan.enabled ? (
-            <StatusBadge
-              label={t('Enable')}
-              variant='success'
-              copyable={false}
-              className='-ml-1.5'
-            />
-          ) : (
-            <StatusBadge
-              label={t('Disable')}
-              variant='neutral'
-              copyable={false}
-              className='-ml-1.5'
-            />
-          ),
+        cell: ({ row }) => (
+          <BadgeCell>
+            {row.original.plan.enabled ? (
+              <StatusBadge
+                label={t('Enable')}
+                variant='success'
+                copyable={false}
+                className='-ml-1.5'
+              />
+            ) : (
+              <StatusBadge
+                label={t('Disable')}
+                variant='neutral'
+                copyable={false}
+                className='-ml-1.5'
+              />
+            )}
+            {(row.original.paused_subscriptions || 0) > 0 && (
+              <StatusBadge
+                label={t('Paused')}
+                variant='warning'
+                copyable={false}
+              />
+            )}
+          </BadgeCell>
+        ),
         size: 80,
       },
       {

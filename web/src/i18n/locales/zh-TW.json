@@ -5303,6 +5303,21 @@
     "Zero retention": "零數據保留",
     "Zhipu": "智譜",
     "Zhipu V4": "智譜 V4",
-    "Zoom": "縮放"
+    "Zoom": "縮放",
+    "Pause": "暫停",
+    "Resume": "恢復",
+    "Paused": "已暫停",
+    "Confirm pause": "確認暫停",
+    "Confirm resume": "確認恢復",
+    "Pause subscriptions": "暫停訂閱",
+    "Resume subscriptions": "恢復訂閱",
+    "Subscription paused": "訂閱已暫停",
+    "Subscription resumed": "訂閱已恢復",
+    "Paused {{count}} subscriptions": "已暫停 {{count}} 條訂閱",
+    "Resumed {{count}} subscriptions": "已恢復 {{count}} 條訂閱",
+    "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "暫停期間，該訂閱不扣費、不過期，請求將使用錢包餘額扣費。是否繼續？",
+    "Resuming extends the expiry time by the paused duration. Continue?": "恢復後，到期時間將順延暫停的時長。是否繼續？",
+    "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "暫停「{{plan}}」下的所有有效訂閱？暫停期間不扣費、不過期，請求將使用錢包餘額扣費。",
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "恢復「{{plan}}」下的所有已暫停訂閱？恢復後，到期時間將順延暫停的時長。"
   }
 }

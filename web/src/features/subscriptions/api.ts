@@ -110,6 +110,34 @@ export async function invalidateUserSubscription(
   return res.data
 }
 
+export async function pauseUserSubscription(
+  subId: number
+): Promise<ApiResponse<{ message?: string }>> {
+  const res = await api.post(
+    `/api/subscription/admin/user_subscriptions/${subId}/pause`
+  )
+  return res.data
+}
+
+export async function resumeUserSubscription(
+  subId: number
+): Promise<ApiResponse<{ message?: string }>> {
+  const res = await api.post(
+    `/api/subscription/admin/user_subscriptions/${subId}/resume`
+  )
+  return res.data
+}
+
+export async function setPlanSubscriptionsPaused(
+  planId: number,
+  paused: boolean
+): Promise<ApiResponse<SubscriptionPauseResult>> {
+  const res = await api.post(
+    `/api/subscription/admin/plans/${planId}/subscriptions/${paused ? 'pause' : 'resume'}`
+  )
+  return res.data
+}
+
 export async function deleteUserSubscription(
   subId: number
 ): Promise<ApiResponse> {
@@ -141,6 +169,14 @@ export async function resetPlanSubscriptions(
   return res.data
 }
 
+export interface SubscriptionPauseResult {
+  plan_id: number
+  plan_title: string
+  paused: boolean
+  affected_ids: number[]
+  user_ids: number[]
+}
+
 // ============================================================================
 // User-facing Subscription Payment
 // ============================================================================
@@ -166,7 +202,9 @@ export async function paySubscriptionWaffoPancake(
   return res.data
 }
 
-export async function paySubscriptionAlipay(data: SubscriptionPayRequest): Promise<
+export async function paySubscriptionAlipay(
+  data: SubscriptionPayRequest
+): Promise<
   ApiResponse<{
     trade_no: string
     qr_code: string

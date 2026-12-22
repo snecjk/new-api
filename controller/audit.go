@@ -50,6 +50,10 @@ var auditContentTemplates = map[string]string{
 	"subscription.plan_reset":      "Reset active subscriptions for plan ${plan_id}",
 	"subscription.user_plan_reset": "Reset active plan ${plan_id} subscriptions for user ${target_user_id}",
 	"subscription.batch_bind":      "Added plan ${plan_id} subscriptions for ${count} users",
+	"subscription.user_pause":      "Paused subscription ${subscription_id}",
+	"subscription.user_resume":     "Resumed subscription ${subscription_id}",
+	"subscription.plan_pause":      "Paused subscriptions for plan ${plan_id} (${count} subscriptions)",
+	"subscription.plan_resume":     "Resumed subscriptions for plan ${plan_id} (${count} subscriptions)",
 }
 
 // auditContentEN 按 action 模板渲染英文兜底文本；未登记的 action 退回 action 本身。

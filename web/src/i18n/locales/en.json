@@ -5303,6 +5303,21 @@
     "Zero retention": "Zero retention",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Pause": "Pause",
+    "Resume": "Resume",
+    "Paused": "Paused",
+    "Confirm pause": "Confirm pause",
+    "Confirm resume": "Confirm resume",
+    "Pause subscriptions": "Pause subscriptions",
+    "Resume subscriptions": "Resume subscriptions",
+    "Subscription paused": "Subscription paused",
+    "Subscription resumed": "Subscription resumed",
+    "Paused {{count}} subscriptions": "Paused {{count}} subscriptions",
+    "Resumed {{count}} subscriptions": "Resumed {{count}} subscriptions",
+    "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?",
+    "Resuming extends the expiry time by the paused duration. Continue?": "Resuming extends the expiry time by the paused duration. Continue?",
+    "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.",
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration."
   }
 }

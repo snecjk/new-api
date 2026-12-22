@@ -70,7 +70,9 @@ await i18n.use(initReactI18next).init({
 after(() => dom.close())
 
 async function renderCell(
-  subscriptions: React.ComponentProps<typeof UserSubscriptionsCell>['subscriptions']
+  subscriptions: React.ComponentProps<
+    typeof UserSubscriptionsCell
+  >['subscriptions']
 ) {
   const container = document.createElement('div')
   document.body.append(container)
@@ -161,6 +163,25 @@ test('hides subscriptions that are past end_time', async () => {
 test('treats missing subscriptions field as empty', async () => {
   const rendered = await renderCell(undefined)
   assert.match(rendered.container.textContent || '', /No Subscription/)
+  await act(async () => rendered.root.unmount())
+  rendered.container.remove()
+})
+
+test('shows a paused subscription past its original end time with a paused marker', async () => {
+  const rendered = await renderCell([
+    {
+      subscription_id: 3,
+      plan_id: 12,
+      title: '周卡',
+      price_amount: 20,
+      // 已暂停的订阅不会过期，即使原到期时间已过也应显示。
+      end_time: Math.floor(Date.now() / 1000) - 3600,
+      paused: true,
+    },
+  ])
+  const text = rendered.container.textContent || ''
+  assert.equal(text, '周卡 · Paused $20.00')
+
   await act(async () => rendered.root.unmount())
   rendered.container.remove()
 })

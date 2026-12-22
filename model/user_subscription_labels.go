@@ -9,13 +9,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// UserActiveSubscriptionLabel is a list-row summary of an active user subscription.
+// UserActiveSubscriptionLabel is a list-row summary of an active or paused user subscription.
 type UserActiveSubscriptionLabel struct {
 	SubscriptionId int     `json:"subscription_id"`
 	PlanId         int     `json:"plan_id"`
 	Title          string  `json:"title"`
 	PriceAmount    float64 `json:"price_amount"`
 	EndTime        int64   `json:"end_time,omitempty"`
+	Paused         bool    `json:"paused,omitempty"`
 }
 
 type userActiveSubscriptionLabelRow struct {
@@ -25,6 +26,7 @@ type userActiveSubscriptionLabelRow struct {
 	Title          string
 	PriceAmount    float64
 	EndTime        int64
+	Status         string
 }
 
 // FillUsersActiveSubscriptions attaches active subscription labels to the given users
@@ -61,15 +63,18 @@ func FillUsersActiveSubscriptions(users []*User) error {
 				"user_subscriptions.plan_id as plan_id, "+
 				"COALESCE(subscription_plans.title, '') as title, "+
 				"COALESCE(subscription_plans.price_amount, 0) as price_amount, "+
-				"user_subscriptions.end_time as end_time",
+				"user_subscriptions.end_time as end_time, "+
+				"user_subscriptions.status as status",
 		).
 		Joins("JOIN subscription_plans ON subscription_plans.id = user_subscriptions.plan_id").
 		Where(
-			"user_subscriptions.user_id IN ? AND user_subscriptions.status = ? AND user_subscriptions.end_time > ? AND subscription_plans.enabled = ?",
+			// 已暂停的订阅不会过期，所以不按 end_time 过滤。
+			"user_subscriptions.user_id IN ? AND user_subscriptions.status IN ? AND subscription_plans.enabled = ? AND (user_subscriptions.status = ? OR user_subscriptions.end_time > ?)",
 			ids,
-			"active",
-			now,
+			[]string{SubscriptionStatusActive, SubscriptionStatusPaused},
 			true,
+			SubscriptionStatusPaused,
+			now,
 		).
 		Order("user_subscriptions.end_time desc, user_subscriptions.id desc").
 		Scan(&rows).Error
@@ -89,6 +94,7 @@ func FillUsersActiveSubscriptions(users []*User) error {
 			Title:          title,
 			PriceAmount:    row.PriceAmount,
 			EndTime:        row.EndTime,
+			Paused:         row.Status == SubscriptionStatusPaused,
 		})
 	}
 	for userID, labels := range grouped {

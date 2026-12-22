@@ -29,6 +29,10 @@ function formatPlanPrice(amount: number): string {
 }
 
 function isActiveSubscription(subscription: UserActiveSubscription): boolean {
+  // Paused subscriptions do not expire, so they are shown regardless of end_time.
+  if (subscription.paused) {
+    return true
+  }
   const endTime = subscription.end_time ?? 0
   // Match admin subscription dialog: only drop rows that are clearly past end_time.
   // Missing/zero end_time is treated as still active (backend already filtered status).
@@ -43,9 +47,7 @@ export function UserSubscriptionsCell(props: {
   subscriptions?: UserActiveSubscription[] | null
 }) {
   const { t } = useTranslation()
-  const subscriptions = (props.subscriptions ?? []).filter(
-    isActiveSubscription
-  )
+  const subscriptions = (props.subscriptions ?? []).filter(isActiveSubscription)
 
   if (subscriptions.length === 0) {
     return (
@@ -67,6 +69,11 @@ export function UserSubscriptionsCell(props: {
           className={getAvatarColorClass(subscription.title)}
         >
           <span className='min-w-0 truncate'>{subscription.title}</span>
+          {subscription.paused && (
+            <span className='shrink-0 font-normal opacity-70'>
+              {` · ${t('Paused')}`}
+            </span>
+          )}
           <span className='shrink-0 font-normal opacity-70'>
             {` ${formatPlanPrice(subscription.price_amount)}`}
           </span>

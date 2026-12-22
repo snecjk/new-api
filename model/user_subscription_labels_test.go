@@ -235,3 +235,19 @@ func TestGetAllUsersAndSearchUsersAttachActiveSubscriptionLabels(t *testing.T) {
 	require.Len(t, searched[0].ActiveSubscriptions, 1)
 	assert.Equal(t, "Starter", searched[0].ActiveSubscriptions[0].Title)
 }
+
+func TestFillUsersActiveSubscriptionsIncludesPausedWithFlag(t *testing.T) {
+	truncateTables(t)
+	now := common.GetTimestamp()
+	user := &User{Username: "label-paused", Password: "password123", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", AffCode: "lblpaused"}
+	require.NoError(t, DB.Create(user).Error)
+	plan := &SubscriptionPlan{Title: "Pro", DurationUnit: SubscriptionDurationMonth, DurationValue: 1, Enabled: true}
+	require.NoError(t, DB.Create(plan).Error)
+	// end_time 已过，但订阅处于暂停状态，仍应显示并带暂停标记。
+	require.NoError(t, DB.Create(&UserSubscription{UserId: user.Id, PlanId: plan.Id, Status: SubscriptionStatusPaused, StartTime: now - 5000, EndTime: now - 1000, PausedAt: now - 2000}).Error)
+
+	require.NoError(t, FillUsersActiveSubscriptions([]*User{user}))
+	require.Len(t, user.ActiveSubscriptions, 1)
+	assert.Equal(t, "Pro", user.ActiveSubscriptions[0].Title)
+	assert.True(t, user.ActiveSubscriptions[0].Paused)
+}

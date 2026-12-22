@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,14 @@ var (
 	ErrSubscriptionOrderNotFound      = errors.New("subscription order not found")
 	ErrSubscriptionOrderStatusInvalid = errors.New("subscription order status invalid")
 	ErrNoEligibleSubscription         = errors.New("no eligible subscription for group")
+	ErrSubscriptionNotPaused          = errors.New("subscription is not paused")
+)
+
+const (
+	SubscriptionStatusActive    = "active"
+	SubscriptionStatusPaused    = "paused"
+	SubscriptionStatusExpired   = "expired"
+	SubscriptionStatusCancelled = "cancelled"
 )
 
 const (
@@ -281,7 +290,9 @@ type UserSubscription struct {
 
 	StartTime int64  `json:"start_time" gorm:"bigint"`
 	EndTime   int64  `json:"end_time" gorm:"bigint;index;index:idx_user_sub_active,priority:3"`
-	Status    string `json:"status" gorm:"type:varchar(32);index;index:idx_user_sub_active,priority:2"` // active/expired/cancelled
+	Status    string `json:"status" gorm:"type:varchar(32);index;index:idx_user_sub_active,priority:2"` // active/paused/expired/cancelled
+	// 暂停时刻；恢复时按“当前时间 - PausedAt”顺延到期和重置时间
+	PausedAt int64 `json:"paused_at" gorm:"bigint;not null;default:0"`
 
 	Source string `json:"source" gorm:"type:varchar(32);default:'order'"` // order/admin
 
@@ -1051,6 +1062,215 @@ func AdminInvalidateUserSubscription(userSubscriptionId int) (string, error) {
 		return fmt.Sprintf("用户分组将回退到 %s", downgradeGroup), nil
 	}
 	return "", nil
+}
+
+// GetPlanPausedSubscriptionCounts returns, per plan id, how many paused subscriptions each plan has.
+func GetPlanPausedSubscriptionCounts(planIds []int) (map[int]int64, error) {
+	if len(planIds) == 0 {
+		return map[int]int64{}, nil
+	}
+	type row struct {
+		PlanId int
+		Count  int64
+	}
+	var rows []row
+	if err := DB.Model(&UserSubscription{}).
+		Select("plan_id, COUNT(*) AS count").
+		Where("plan_id IN ? AND status = ?", planIds, SubscriptionStatusPaused).
+		Group("plan_id").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	counts := make(map[int]int64, len(rows))
+	for _, r := range rows {
+		counts[r.PlanId] = r.Count
+	}
+	return counts, nil
+}
+
+// SubscriptionPauseResult summarizes a plan-level pause or resume.
+type SubscriptionPauseResult struct {
+	PlanId      int    `json:"plan_id"`
+	PlanTitle   string `json:"plan_title"`
+	Paused      bool   `json:"paused"`
+	AffectedIds []int  `json:"affected_ids"`
+	UserIds     []int  `json:"user_ids"`
+}
+
+// resumeUserSubscriptionTx 恢复一条已暂停的订阅：顺延到期和重置时间，并还原该订阅带来的分组升级。
+func resumeUserSubscriptionTx(tx *gorm.DB, sub *UserSubscription, now int64) (string, error) {
+	if sub.Status != SubscriptionStatusPaused {
+		return "", ErrSubscriptionNotPaused
+	}
+	pausedSeconds := now - sub.PausedAt
+	if pausedSeconds < 0 {
+		pausedSeconds = 0
+	}
+	updates := map[string]interface{}{
+		"status":          SubscriptionStatusActive,
+		"paused_at":       0,
+		"updated_at":      now,
+		"end_time":        sub.EndTime + pausedSeconds,
+		"next_reset_time": sub.NextResetTime,
+	}
+	if sub.NextResetTime > 0 {
+		updates["next_reset_time"] = sub.NextResetTime + pausedSeconds
+		if sub.LastResetTime > 0 {
+			updates["last_reset_time"] = sub.LastResetTime + pausedSeconds
+		}
+	}
+	if err := tx.Model(&UserSubscription{}).Where("id = ?", sub.Id).Updates(updates).Error; err != nil {
+		return "", err
+	}
+	// 暂停期间该订阅不是 active，同用户其他订阅到期时分组可能已被回退。
+	upgradeGroup := strings.TrimSpace(sub.UpgradeGroup)
+	if upgradeGroup == "" {
+		return "", nil
+	}
+	currentGroup, err := getUserGroupByIdTx(tx, sub.UserId)
+	if err != nil {
+		return "", err
+	}
+	if currentGroup == upgradeGroup {
+		return "", nil
+	}
+	if err := tx.Model(&UserSubscription{}).Where("id = ?", sub.Id).
+		Update("prev_user_group", currentGroup).Error; err != nil {
+		return "", err
+	}
+	if err := tx.Model(&User{}).Where("id = ?", sub.UserId).
+		Update("group", upgradeGroup).Error; err != nil {
+		return "", err
+	}
+	return upgradeGroup, nil
+}
+
+// AdminPauseUserSubscription pauses one active subscription and returns its owner. Pausing an already paused subscription is a no-op.
+func AdminPauseUserSubscription(userSubscriptionId int) (int, error) {
+	if userSubscriptionId <= 0 {
+		return 0, errors.New("invalid userSubscriptionId")
+	}
+	userId := 0
+	now := GetDBTimestamp()
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var sub UserSubscription
+		if err := lockForUpdate(tx).
+			Where("id = ?", userSubscriptionId).
+			First(&sub).Error; err != nil {
+			return err
+		}
+		userId = sub.UserId
+		if sub.Status == SubscriptionStatusPaused {
+			return nil
+		}
+		if sub.Status != SubscriptionStatusActive || sub.EndTime <= now {
+			return errors.New("订阅已失效，无法暂停")
+		}
+		return tx.Model(&UserSubscription{}).Where("id = ?", sub.Id).Updates(map[string]interface{}{
+			"status":     SubscriptionStatusPaused,
+			"paused_at":  now,
+			"updated_at": now,
+		}).Error
+	})
+	return userId, err
+}
+
+// AdminResumeUserSubscription resumes one paused subscription. Resuming an unpaused subscription is a no-op.
+func AdminResumeUserSubscription(userSubscriptionId int) (msg string, userId int, err error) {
+	if userSubscriptionId <= 0 {
+		return "", 0, errors.New("invalid userSubscriptionId")
+	}
+	now := GetDBTimestamp()
+	upgradeGroup := ""
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var sub UserSubscription
+		if err := lockForUpdate(tx).
+			Where("id = ?", userSubscriptionId).
+			First(&sub).Error; err != nil {
+			return err
+		}
+		userId = sub.UserId
+		if sub.Status != SubscriptionStatusPaused {
+			return nil
+		}
+		group, err := resumeUserSubscriptionTx(tx, &sub, now)
+		upgradeGroup = group
+		return err
+	})
+	if err != nil {
+		return "", userId, err
+	}
+	if upgradeGroup == "" || userId <= 0 {
+		return "", userId, nil
+	}
+	refreshSubscriptionUserGroupCache(userId, "admin subscription resume")
+	return fmt.Sprintf("用户分组将升级到 %s", upgradeGroup), userId, nil
+}
+
+// AdminSetPlanSubscriptionsPaused pauses or resumes every active (paused) subscription of a plan.
+func AdminSetPlanSubscriptionsPaused(planId int, paused bool) (*SubscriptionPauseResult, error) {
+	if planId <= 0 {
+		return nil, errors.New("invalid planId")
+	}
+	var result *SubscriptionPauseResult
+	var groupChangedUserIds []int
+	now := GetDBTimestamp()
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		plan, err := getSubscriptionPlanByIdTx(tx, planId)
+		if err != nil {
+			return err
+		}
+		result = &SubscriptionPauseResult{PlanId: plan.Id, PlanTitle: plan.Title, Paused: paused, AffectedIds: []int{}, UserIds: []int{}}
+		var subs []UserSubscription
+		// 暂停时包含已到期的 active 订阅并跳过它们，避免索引外条件与行锁范围不一致
+		status := SubscriptionStatusActive
+		if !paused {
+			status = SubscriptionStatusPaused
+		}
+		if err := lockForUpdate(tx).
+			Where("plan_id = ? AND status = ?", planId, status).
+			Order("id asc").
+			Find(&subs).Error; err != nil {
+			return err
+		}
+		seenUserIds := make(map[int]struct{}, len(subs))
+		for i := range subs {
+			if paused {
+				if subs[i].EndTime <= now {
+					continue
+				}
+				if err := tx.Model(&UserSubscription{}).Where("id = ?", subs[i].Id).Updates(map[string]interface{}{
+					"status":     SubscriptionStatusPaused,
+					"paused_at":  now,
+					"updated_at": now,
+				}).Error; err != nil {
+					return err
+				}
+			} else {
+				group, err := resumeUserSubscriptionTx(tx, &subs[i], now)
+				if err != nil {
+					return err
+				}
+				if group != "" {
+					groupChangedUserIds = append(groupChangedUserIds, subs[i].UserId)
+				}
+			}
+			result.AffectedIds = append(result.AffectedIds, subs[i].Id)
+			seenUserIds[subs[i].UserId] = struct{}{}
+		}
+		for userId := range seenUserIds {
+			result.UserIds = append(result.UserIds, userId)
+		}
+		sort.Ints(result.UserIds)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, userId := range groupChangedUserIds {
+		refreshSubscriptionUserGroupCache(userId, "admin plan subscription resume")
+	}
+	return result, nil
 }
 
 // AdminDeleteUserSubscription hard-deletes a user subscription.

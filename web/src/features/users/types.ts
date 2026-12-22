@@ -70,6 +70,7 @@ export const userSchema = z.object({
         title: z.string(),
         price_amount: z.number(),
         end_time: z.number().optional(),
+        paused: z.boolean().optional(),
       })
     )
     .optional(),

@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,4 +152,48 @@ func ensureServiceSubscriptionBillingTables(t *testing.T) {
 	if !model.DB.Migrator().HasTable(&model.SubscriptionRPMTier{}) {
 		require.NoError(t, model.DB.Migrator().CreateTable(&model.SubscriptionRPMTier{}))
 	}
+}
+
+func TestPausedSubscriptionFallsBackToWallet(t *testing.T) {
+	truncate(t)
+	ensureServiceSubscriptionBillingTables(t)
+	planId := 0
+	t.Cleanup(func() {
+		model.DB.Exec("DELETE FROM subscription_pre_consume_records")
+		model.DB.Exec("DELETE FROM subscription_plans")
+		model.InvalidateSubscriptionPlanCache(planId)
+	})
+	user := &model.User{Username: "billing-paused-user", Quota: 50, Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(user).Error)
+	plan := &model.SubscriptionPlan{Title: "Paused plan", DurationUnit: model.SubscriptionDurationDay, DurationValue: 1, TotalAmount: 0}
+	require.NoError(t, model.DB.Create(plan).Error)
+	planId = plan.Id
+	model.InvalidateSubscriptionPlanCache(plan.Id)
+	now := model.GetDBTimestamp()
+	sub := &model.UserSubscription{UserId: user.Id, PlanId: plan.Id, Status: model.SubscriptionStatusPaused, StartTime: now - 10, EndTime: now + 1000, AmountTotal: 0, PausedAt: now}
+	require.NoError(t, model.DB.Create(sub).Error)
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	// 默认偏好下，已暂停的订阅不可用，回退到钱包。
+	info := &relaycommon.RelayInfo{RequestId: "billing-paused-wallet", UserId: user.Id, UsingGroup: "default", IsPlayground: true, ForcePreConsume: true}
+	session, apiErr := NewBillingSession(c, info, 10)
+	require.Nil(t, apiErr)
+	require.NotNil(t, session)
+	assert.Equal(t, BillingSourceWallet, info.BillingSource)
+	require.NoError(t, model.DB.First(user, user.Id).Error)
+	assert.Equal(t, 40, user.Quota)
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.Zero(t, sub.AmountUsed)
+
+	// 钱包余额不足时返回余额不足，且不消耗订阅额度。
+	require.NoError(t, model.DB.Model(user).Update("quota", 0).Error)
+	noWallet := &relaycommon.RelayInfo{RequestId: "billing-paused-no-wallet", UserId: user.Id, UsingGroup: "default", IsPlayground: true, ForcePreConsume: true}
+	session, apiErr = NewBillingSession(c, noWallet, 10)
+	require.Nil(t, session)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, types.ErrorCodeInsufficientUserQuota, apiErr.GetErrorCode())
+	require.NoError(t, model.DB.First(sub, sub.Id).Error)
+	assert.Zero(t, sub.AmountUsed)
 }

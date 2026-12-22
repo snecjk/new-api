@@ -5303,6 +5303,21 @@
     "Zero retention": "Không lưu dữ liệu",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Pause": "Tạm dừng",
+    "Resume": "Tiếp tục",
+    "Paused": "Đã tạm dừng",
+    "Confirm pause": "Xác nhận tạm dừng",
+    "Confirm resume": "Xác nhận tiếp tục",
+    "Pause subscriptions": "Tạm dừng gói đăng ký",
+    "Resume subscriptions": "Tiếp tục gói đăng ký",
+    "Subscription paused": "Đã tạm dừng gói đăng ký",
+    "Subscription resumed": "Đã tiếp tục gói đăng ký",
+    "Paused {{count}} subscriptions": "Đã tạm dừng {{count}} gói đăng ký",
+    "Resumed {{count}} subscriptions": "Đã tiếp tục {{count}} gói đăng ký",
+    "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "Khi tạm dừng, gói đăng ký này sẽ không bị trừ phí và không hết hạn. Yêu cầu sẽ sử dụng số dư ví. Tiếp tục?",
+    "Resuming extends the expiry time by the paused duration. Continue?": "Khi tiếp tục, thời hạn sẽ được gia hạn bằng thời gian tạm dừng. Tiếp tục?",
+    "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "Tạm dừng tất cả gói đăng ký đang hoạt động của {{plan}}? Các gói tạm dừng sẽ không bị trừ phí và không hết hạn, yêu cầu sẽ sử dụng số dư ví.",
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Tiếp tục tất cả gói đăng ký đang tạm dừng của {{plan}}? Thời hạn sẽ được gia hạn bằng thời gian tạm dừng."
   }
 }

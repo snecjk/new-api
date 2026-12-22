@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { Row } from '@tanstack/react-table'
-import { Pencil, Power, PowerOff, RotateCcw } from 'lucide-react'
+import { Pause, Pencil, Play, Power, PowerOff, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -39,6 +39,8 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { setOpen, setCurrentRow, complianceConfirmed } = useSubscriptions()
   const isEnabled = row.original.plan.enabled
   const toggleLabel = isEnabled ? t('Disable') : t('Enable')
+  // 计划下没有未到期的有效订阅时，“暂停”没有可操作对象，禁用该按钮。
+  const hasPaused = (row.original.paused_subscriptions || 0) > 0
 
   const handleEdit = () => {
     setCurrentRow(row.original)
@@ -53,6 +55,11 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const handleResetSubscriptions = () => {
     setCurrentRow(row.original)
     setOpen('reset-subscriptions')
+  }
+
+  const handleTogglePaused = () => {
+    setCurrentRow(row.original)
+    setOpen(hasPaused ? 'resume-subscriptions' : 'pause-subscriptions')
   }
 
   return (
@@ -89,6 +96,26 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           <RotateCcw />
         </TooltipTrigger>
         <TooltipContent>{t('Reset subscription quota')}</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              disabled={!complianceConfirmed}
+              onClick={handleTogglePaused}
+              aria-label={hasPaused ? t('Resume') : t('Pause')}
+              className={
+                hasPaused ? 'text-success hover:text-success' : undefined
+              }
+            />
+          }
+        >
+          {hasPaused ? <Play /> : <Pause />}
+        </TooltipTrigger>
+        <TooltipContent>{hasPaused ? t('Resume') : t('Pause')}</TooltipContent>
       </Tooltip>
 
       <Tooltip>

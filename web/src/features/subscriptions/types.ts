@@ -63,6 +63,7 @@ export type SubscriptionPlan = z.infer<typeof subscriptionPlanSchema>
 
 export interface PlanRecord {
   plan: SubscriptionPlan
+  paused_subscriptions?: number
 }
 
 // ============================================================================
@@ -83,6 +84,7 @@ export const userSubscriptionSchema = z.object({
   added_rpm: z.number().optional(),
   total_rpm: z.number().optional(),
   next_reset_time: z.number().optional(),
+  paused_at: z.number().optional(),
 })
 
 export type UserSubscription = z.infer<typeof userSubscriptionSchema>
@@ -171,3 +173,5 @@ export type SubscriptionsDialogType =
   | 'update'
   | 'toggle-status'
   | 'reset-subscriptions'
+  | 'pause-subscriptions'
+  | 'resume-subscriptions'

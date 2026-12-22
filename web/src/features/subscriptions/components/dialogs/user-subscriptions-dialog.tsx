@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Ban, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Ban, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -62,6 +62,8 @@ import {
   getUserSubscriptions,
   createUserSubscription,
   invalidateUserSubscription,
+  pauseUserSubscription,
+  resumeUserSubscription,
   deleteUserSubscription,
   resetUserSubscriptionsByPlan,
 } from '../../api'
@@ -73,6 +75,34 @@ interface Props {
   onOpenChange: (open: boolean) => void
   user: { id: number; username?: string } | null
   onSuccess?: () => void
+}
+
+type ConfirmActionType = 'pause' | 'resume' | 'invalidate' | 'delete'
+
+const confirmCopy: Record<
+  ConfirmActionType,
+  { title: string; confirmText: string; desc: string }
+> = {
+  pause: {
+    title: 'Confirm pause',
+    confirmText: 'Pause',
+    desc: 'While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?',
+  },
+  resume: {
+    title: 'Confirm resume',
+    confirmText: 'Resume',
+    desc: 'Resuming extends the expiry time by the paused duration. Continue?',
+  },
+  invalidate: {
+    title: 'Confirm invalidate',
+    confirmText: 'Continue',
+    desc: 'After invalidating, this subscription will be immediately deactivated. Historical records are not affected. Continue?',
+  },
+  delete: {
+    title: 'Confirm delete',
+    confirmText: 'Continue',
+    desc: 'Deleting will permanently remove this subscription record (including benefit details). Continue?',
+  },
 }
 
 function SubscriptionStatusBadge(props: {
@@ -88,6 +118,15 @@ function SubscriptionStatusBadge(props: {
       <StatusBadge
         label={props.t('Active')}
         variant='success'
+        copyable={false}
+      />
+    )
+  }
+  if (props.sub.status === 'paused') {
+    return (
+      <StatusBadge
+        label={props.t('Paused')}
+        variant='warning'
         copyable={false}
       />
     )
@@ -124,7 +163,7 @@ export function UserSubscriptionsDialog(props: Props) {
     planTitle: string
   } | null>(null)
   const [confirmAction, setConfirmAction] = useState<{
-    type: 'invalidate' | 'delete'
+    type: ConfirmActionType
     subId: number
   } | null>(null)
 
@@ -186,7 +225,21 @@ export function UserSubscriptionsDialog(props: Props) {
   const handleConfirmAction = async () => {
     if (!confirmAction) return
     try {
-      if (confirmAction.type === 'invalidate') {
+      if (confirmAction.type === 'pause') {
+        const res = await pauseUserSubscription(confirmAction.subId)
+        if (res.success) {
+          toast.success(t('Subscription paused'))
+          await loadData()
+          props.onSuccess?.()
+        }
+      } else if (confirmAction.type === 'resume') {
+        const res = await resumeUserSubscription(confirmAction.subId)
+        if (res.success) {
+          toast.success(res.data?.message || t('Subscription resumed'))
+          await loadData()
+          props.onSuccess?.()
+        }
+      } else if (confirmAction.type === 'invalidate') {
         const res = await invalidateUserSubscription(confirmAction.subId)
         if (res.success) {
           toast.success(res.data?.message || t('Has been invalidated'))
@@ -381,6 +434,36 @@ export function UserSubscriptionsDialog(props: Props) {
                             <RotateCcw size={16} />
                           </DropdownMenuShortcut>
                         </DropdownMenuItem>
+                        {sub.status === 'paused' ? (
+                          <DropdownMenuItem
+                            onClick={() =>
+                              setConfirmAction({
+                                type: 'resume',
+                                subId: sub.id,
+                              })
+                            }
+                          >
+                            {t('Resume')}
+                            <DropdownMenuShortcut>
+                              <Play size={16} />
+                            </DropdownMenuShortcut>
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            disabled={!isActive}
+                            onClick={() =>
+                              setConfirmAction({
+                                type: 'pause',
+                                subId: sub.id,
+                              })
+                            }
+                          >
+                            {t('Pause')}
+                            <DropdownMenuShortcut>
+                              <Pause size={16} />
+                            </DropdownMenuShortcut>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
                           disabled={!isActive}
                           onClick={() =>
@@ -424,20 +507,9 @@ export function UserSubscriptionsDialog(props: Props) {
         <ConfirmDialog
           open
           onOpenChange={(v) => !v && setConfirmAction(null)}
-          title={
-            confirmAction.type === 'invalidate'
-              ? t('Confirm invalidate')
-              : t('Confirm delete')
-          }
-          desc={
-            confirmAction.type === 'invalidate'
-              ? t(
-                  'After invalidating, this subscription will be immediately deactivated. Historical records are not affected. Continue?'
-                )
-              : t(
-                  'Deleting will permanently remove this subscription record (including benefit details). Continue?'
-                )
-          }
+          title={t(confirmCopy[confirmAction.type].title)}
+          confirmText={t(confirmCopy[confirmAction.type].confirmText)}
+          desc={t(confirmCopy[confirmAction.type].desc)}
           handleConfirm={handleConfirmAction}
           destructive={confirmAction.type === 'delete'}
         />
