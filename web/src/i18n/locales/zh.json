@@ -5318,6 +5318,8 @@
     "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "暂停期间，该订阅不扣费、不过期，请求将使用钱包余额扣费。是否继续？",
     "Resuming extends the expiry time by the paused duration. Continue?": "恢复后，到期时间将顺延暂停的时长。是否继续？",
     "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "暂停「{{plan}}」下的所有有效订阅？暂停期间不扣费、不过期，请求将使用钱包余额扣费。",
-    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "恢复「{{plan}}」下的所有已暂停订阅？恢复后，到期时间将顺延暂停的时长。"
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "恢复「{{plan}}」下的所有已暂停订阅？恢复后，到期时间将顺延暂停的时长。",
+    "Paused at": "暂停于",
+    "Paused by admin. Requests use wallet balance, and the expiry time is extended after resuming.": "已被管理员暂停。暂停期间请求使用钱包余额扣费，恢复后到期时间将顺延。"
   }
 }

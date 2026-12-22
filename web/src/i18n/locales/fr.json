@@ -5318,6 +5318,8 @@
     "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "En pause, cet abonnement ne sera ni débité ni expiré. Les requêtes utiliseront le solde du portefeuille. Continuer ?",
     "Resuming extends the expiry time by the paused duration. Continue?": "La reprise prolongera la date d’expiration de la durée de la pause. Continuer ?",
     "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "Mettre en pause tous les abonnements actifs de {{plan}} ? Les abonnements en pause ne seront ni débités ni expirés, et les requêtes utiliseront le solde du portefeuille.",
-    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Reprendre tous les abonnements en pause de {{plan}} ? Leur date d’expiration sera prolongée de la durée de la pause."
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Reprendre tous les abonnements en pause de {{plan}} ? Leur date d’expiration sera prolongée de la durée de la pause.",
+    "Paused at": "En pause depuis",
+    "Paused by admin. Requests use wallet balance, and the expiry time is extended after resuming.": "Mis en pause par un administrateur. Les requêtes utilisent le solde du portefeuille, et la date d’expiration sera prolongée après la reprise."
   }
 }

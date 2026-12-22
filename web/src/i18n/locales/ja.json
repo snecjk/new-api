@@ -5318,6 +5318,8 @@
     "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "一時停止中は、このサブスクリプションは課金も有効期限の経過もありません。リクエストはウォレット残高から支払われます。続行しますか？",
     "Resuming extends the expiry time by the paused duration. Continue?": "再開すると、有効期限が一時停止期間の分だけ延長されます。続行しますか？",
     "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "「{{plan}}」のすべての有効なサブスクリプションを一時停止しますか？一時停止中は課金も有効期限の経過もなく、リクエストはウォレット残高から支払われます。",
-    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "「{{plan}}」のすべての一時停止中のサブスクリプションを再開しますか？有効期限が一時停止期間の分だけ延長されます。"
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "「{{plan}}」のすべての一時停止中のサブスクリプションを再開しますか？有効期限が一時停止期間の分だけ延長されます。",
+    "Paused at": "一時停止日時",
+    "Paused by admin. Requests use wallet balance, and the expiry time is extended after resuming.": "管理者により一時停止されています。リクエストはウォレット残高から支払われ、再開後に有効期限が延長されます。"
   }
 }

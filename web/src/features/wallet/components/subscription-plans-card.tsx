@@ -429,6 +429,7 @@ export function SubscriptionPlansCard({
                   const now = Date.now() / 1000
                   const isExpired = (subscription?.end_time || 0) < now
                   const isCancelled = subscription?.status === 'cancelled'
+                  const isPaused = subscription?.status === 'paused'
                   const isActive =
                     subscription?.status === 'active' && !isExpired
                   const nextResetTime = subscription?.next_reset_time ?? 0
@@ -447,6 +448,14 @@ export function SubscriptionPlansCard({
                         copyable={false}
                       />
                     )
+                  } else if (isPaused) {
+                    statusBadge = (
+                      <StatusBadge
+                        label={t('Paused')}
+                        variant='warning'
+                        copyable={false}
+                      />
+                    )
                   } else if (isCancelled) {
                     statusBadge = (
                       <StatusBadge
@@ -460,6 +469,8 @@ export function SubscriptionPlansCard({
                   let endTimeLabel = t('Expired at')
                   if (isActive) {
                     endTimeLabel = t('Until')
+                  } else if (isPaused) {
+                    endTimeLabel = t('Paused at')
                   } else if (isCancelled) {
                     endTimeLabel = t('Cancelled at')
                   }
@@ -489,9 +500,18 @@ export function SubscriptionPlansCard({
                       <div className='text-muted-foreground mt-1.5'>
                         {endTimeLabel}{' '}
                         {new Date(
-                          (subscription?.end_time || 0) * 1000
+                          ((isPaused
+                            ? subscription?.paused_at
+                            : subscription?.end_time) || 0) * 1000
                         ).toLocaleString()}
                       </div>
+                      {isPaused && (
+                        <div className='text-muted-foreground mt-1'>
+                          {t(
+                            'Paused by admin. Requests use wallet balance, and the expiry time is extended after resuming.'
+                          )}
+                        </div>
+                      )}
                       {isActive && nextResetTime > 0 && (
                         <div className='text-muted-foreground mt-1'>
                           {t('Next reset')}:{' '}

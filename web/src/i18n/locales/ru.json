@@ -5318,6 +5318,8 @@
     "While paused, this subscription will not be charged and will not expire. Requests will use wallet balance instead. Continue?": "Во время паузы абонемент не списывается и не истекает. Запросы будут оплачиваться с баланса кошелька. Продолжить?",
     "Resuming extends the expiry time by the paused duration. Continue?": "После возобновления срок действия будет продлён на длительность паузы. Продолжить?",
     "Pause all active subscriptions under {{plan}}? Paused subscriptions will not be charged and will not expire, and requests will use wallet balance instead.": "Поставить на паузу все активные абонементы тарифа {{plan}}? Абонементы на паузе не списываются и не истекают, запросы будут оплачиваться с баланса кошелька.",
-    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Возобновить все абонементы на паузе тарифа {{plan}}? Срок действия будет продлён на длительность паузы."
+    "Resume all paused subscriptions under {{plan}}? Their expiry time will be extended by the paused duration.": "Возобновить все абонементы на паузе тарифа {{plan}}? Срок действия будет продлён на длительность паузы.",
+    "Paused at": "На паузе с",
+    "Paused by admin. Requests use wallet balance, and the expiry time is extended after resuming.": "Поставлен на паузу администратором. Запросы оплачиваются с баланса кошелька, а срок действия будет продлён после возобновления."
   }
 }
