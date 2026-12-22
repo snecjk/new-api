@@ -203,9 +203,10 @@ func generateDefaultSidebarConfigForRole(userRole int) string {
 
 	// 个人中心区域 - 所有用户都可以访问
 	defaultConfig["personal"] = map[string]interface{}{
-		"enabled":  true,
-		"topup":    true,
-		"personal": true,
+		"enabled":   true,
+		"topup":     true,
+		"affiliate": true,
+		"personal":  true,
 	}
 
 	// 管理员区域 - 根据角色决定
@@ -542,6 +543,14 @@ func (user *User) TransferAffQuotaToQuota(quota int) error {
 
 	// 保存用户状态
 	if err := tx.Save(user).Error; err != nil {
+		return err
+	}
+
+	if err := tx.Create(&AffTransferRecord{
+		UserId:        user.Id,
+		TransferQuota: quota,
+		CreatedAt:     common.GetTimestamp(),
+	}).Error; err != nil {
 		return err
 	}
 

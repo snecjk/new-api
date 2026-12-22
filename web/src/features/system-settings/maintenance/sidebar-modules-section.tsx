@@ -124,6 +124,10 @@ export function SidebarModulesSection({
         title: t('Wallet'),
         description: t('Top up balance and view billing history.'),
       },
+      affiliate: {
+        title: t('Affiliate'),
+        description: t('Referral link, commission records, and transfers.'),
+      },
       personal: {
         title: t('Profile'),
         description: t('Personal settings and profile management.'),

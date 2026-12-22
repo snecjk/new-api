@@ -50,21 +50,26 @@ import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
 
-const quotaSchema = z.object({
-  QuotaForNewUser: z.coerce.number().min(0),
-  PreConsumedQuota: z.coerce.number().min(0),
-  QuotaForInviter: z.coerce.number().min(0),
-  QuotaForInvitee: z.coerce.number().min(0),
-  TopUpLink: z.string(),
-  general_setting: z.object({
-    docs_link: z.string(),
-  }),
-  quota_setting: z.object({
-    enable_free_model_pre_consume: z.boolean(),
-  }),
-})
+const createQuotaSchema = (t: (key: string) => string) =>
+  z.object({
+    QuotaForNewUser: z.coerce.number().min(0),
+    PreConsumedQuota: z.coerce.number().min(0),
+    QuotaForInviter: z.coerce.number().min(0),
+    QuotaForInvitee: z.coerce.number().min(0),
+    AffTopupCommissionRatePercent: z.coerce
+      .number()
+      .min(0, t('Value must be at least 0'))
+      .max(100, t('Value must be at most 100')),
+    TopUpLink: z.string(),
+    general_setting: z.object({
+      docs_link: z.string(),
+    }),
+    quota_setting: z.object({
+      enable_free_model_pre_consume: z.boolean(),
+    }),
+  })
 
-type QuotaFormValues = z.infer<typeof quotaSchema>
+type QuotaFormValues = z.infer<ReturnType<typeof createQuotaSchema>>
 type QuotaInputValue = number | ''
 
 function formatQuotaInputValue(value: QuotaInputValue): string {
@@ -81,6 +86,7 @@ export function QuotaSettingsSection({
   complianceConfirmed = true,
 }: QuotaSettingsSectionProps) {
   const { t } = useTranslation()
+  const quotaSchema = createQuotaSchema(t)
   const updateOption = useUpdateOption()
   const handleNumberChange =
     (onChange: (value: QuotaInputValue) => void) =>
@@ -98,9 +104,18 @@ export function QuotaSettingsSection({
       >,
       defaultValues,
       onSubmit: async (_data, changedFields) => {
-        for (const [key, value] of Object.entries(changedFields)) {
+        for (const [key, rawValue] of Object.entries(changedFields)) {
+          // The form edits a percentage; the server stores a fraction
+          const value =
+            key === 'AffTopupCommissionRatePercent'
+              ? Number((Number(rawValue) / 100).toFixed(4))
+              : rawValue
+          const optionKey =
+            key === 'AffTopupCommissionRatePercent'
+              ? 'AffTopupCommissionRate'
+              : key
           await updateOption.mutateAsync({
-            key,
+            key: optionKey,
             value: value as string | number | boolean,
           })
         }
@@ -231,6 +246,35 @@ export function QuotaSettingsSection({
                     {t('Quota given to invited users ({{formattedQuota}})', {
                       formattedQuota: formatQuotaInputValue(field.value),
                     })}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='AffTopupCommissionRatePercent'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Top-up commission rate (%)')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type='number'
+                      min='0'
+                      max='100'
+                      step='0.01'
+                      value={field.value ?? ''}
+                      onChange={handleNumberChange(field.onChange)}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Percentage of each top-up credited to the inviter, based on the credited amount. 0 disables commission. Applies to top-ups made after the change.'
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

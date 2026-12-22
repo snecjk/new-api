@@ -119,6 +119,7 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 	}
 
 	var quota float64
+	var grantedCommission affTopupCommission
 	topUp := &TopUp{}
 
 	refCol := "`trade_no`"
@@ -153,6 +154,12 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 			return err
 		}
 
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, int(quota), topUp.TradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
+
 		return nil
 	})
 
@@ -162,6 +169,7 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 	}
 
 	RecordTopupLog(topUp.UserId, fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%d", logger.FormatQuota(int(quota)), topUp.Amount), callerIp, topUp.PaymentMethod, PaymentMethodStripe)
+	recordAffTopupCommissionLog(grantedCommission)
 
 	return nil
 }
@@ -338,6 +346,7 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 	var quotaToAdd int
 	var payMoney float64
 	var paymentMethod string
+	var grantedCommission affTopupCommission
 
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		topUp := &TopUp{}
@@ -384,6 +393,12 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return err
 		}
 
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, quotaToAdd, topUp.TradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
+
 		userId = topUp.UserId
 		payMoney = topUp.Money
 		paymentMethod = topUp.PaymentMethod
@@ -396,6 +411,7 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 
 	// 事务外记录日志，避免阻塞
 	RecordTopupLog(userId, fmt.Sprintf("管理员补单成功，充值金额: %v，支付金额：%f", logger.FormatQuota(quotaToAdd), payMoney), callerIp, paymentMethod, "admin")
+	recordAffTopupCommissionLog(grantedCommission)
 	return nil
 }
 func RechargeCreem(referenceId string, customerEmail string, customerName string, callerIp string) (err error) {
@@ -404,6 +420,7 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 	}
 
 	var quota int64
+	var grantedCommission affTopupCommission
 	topUp := &TopUp{}
 
 	refCol := "`trade_no`"
@@ -461,6 +478,12 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			return err
 		}
 
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, int(quota), topUp.TradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
+
 		return nil
 	})
 
@@ -470,6 +493,7 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 	}
 
 	RecordTopupLog(topUp.UserId, fmt.Sprintf("使用Creem充值成功，充值额度: %v，支付金额：%.2f", quota, topUp.Money), callerIp, topUp.PaymentMethod, PaymentMethodCreem)
+	recordAffTopupCommissionLog(grantedCommission)
 
 	return nil
 }
@@ -480,6 +504,7 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 	}
 
 	var quotaToAdd int
+	var grantedCommission affTopupCommission
 	topUp := &TopUp{}
 
 	refCol := "`trade_no`"
@@ -523,6 +548,12 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 			return err
 		}
 
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, quotaToAdd, tradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
+
 		return nil
 	})
 
@@ -534,6 +565,7 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 	if quotaToAdd > 0 {
 		RecordTopupLog(topUp.UserId, fmt.Sprintf("Waffo充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money), callerIp, topUp.PaymentMethod, PaymentMethodWaffo)
 	}
+	recordAffTopupCommissionLog(grantedCommission)
 
 	return nil
 }
@@ -544,6 +576,7 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 	}
 
 	var quotaToAdd int
+	var grantedCommission affTopupCommission
 	topUp := &TopUp{}
 
 	refCol := "`trade_no`"
@@ -584,6 +617,12 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 			return err
 		}
 
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, quotaToAdd, tradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
+
 		return nil
 	})
 
@@ -595,6 +634,7 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 	if quotaToAdd > 0 {
 		RecordLog(topUp.UserId, LogTypeTopup, fmt.Sprintf("Waffo Pancake充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money))
 	}
+	recordAffTopupCommissionLog(grantedCommission)
 
 	return nil
 }
@@ -609,6 +649,7 @@ func CompleteAlipayTopUp(tradeNo, paidTotalAmount, callerIp string) error {
 	}
 
 	var quotaToAdd int
+	var grantedCommission affTopupCommission
 	topUp := &TopUp{}
 
 	refCol := "`trade_no`"
@@ -652,6 +693,12 @@ func CompleteAlipayTopUp(tradeNo, paidTotalAmount, callerIp string) error {
 		if result.RowsAffected == 0 {
 			return errors.New("充值用户不存在")
 		}
+
+		commission, err := grantAffTopupCommission(tx, topUp.UserId, quotaToAdd, tradeNo)
+		if err != nil {
+			return err
+		}
+		grantedCommission = commission
 		return nil
 	})
 	if err != nil {
@@ -668,6 +715,7 @@ func CompleteAlipayTopUp(tradeNo, paidTotalAmount, callerIp string) error {
 			PaymentProviderAlipay,
 		)
 	}
+	recordAffTopupCommissionLog(grantedCommission)
 	return nil
 }
 

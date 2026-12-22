@@ -187,6 +187,7 @@ func InitOptionMap() {
 	common.OptionMap["AutomaticRetryStatusCodes"] = operation_setting.AutomaticRetryStatusCodesToString()
 	common.OptionMap["ExposeRatioEnabled"] = strconv.FormatBool(ratio_setting.IsExposeRatioEnabled())
 	common.OptionMap["TopupUsdMultiplier"] = strconv.FormatFloat(operation_setting.GetPaymentSetting().TopupUsdMultiplier, 'f', -1, 64)
+	common.OptionMap["AffTopupCommissionRate"] = strconv.FormatFloat(operation_setting.GetPaymentSetting().AffTopupCommissionRate, 'f', -1, 64)
 
 	// 自动添加所有注册的模型配置
 	modelConfigs := config.GlobalConfig.ExportAllConfigs()
@@ -638,6 +639,8 @@ func updateOptionMap(key string, value string) (err error) {
 		// No additional in-memory variable to update.
 	case "TopupUsdMultiplier":
 		operation_setting.GetPaymentSetting().TopupUsdMultiplier, _ = strconv.ParseFloat(value, 64)
+	case "AffTopupCommissionRate":
+		operation_setting.GetPaymentSetting().AffTopupCommissionRate, _ = strconv.ParseFloat(value, 64)
 	}
 	return err
 }

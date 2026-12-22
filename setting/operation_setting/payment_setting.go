@@ -1,6 +1,10 @@
 package operation_setting
 
-import "github.com/QuantumNous/new-api/setting/config"
+import (
+	"math"
+
+	"github.com/QuantumNous/new-api/setting/config"
+)
 
 type PaymentSetting struct {
 	AmountOptions  []int           `json:"amount_options"`
@@ -14,6 +18,9 @@ type PaymentSetting struct {
 
 	// TopupUsdMultiplier 充值美元金额 → 额度倍率，默认 1（如 7 表示充值 10 美元入账相当于 70 美元额度）
 	TopupUsdMultiplier float64 `json:"topup_usd_multiplier"`
+
+	// AffTopupCommissionRate 被邀请人每笔充值到账后，邀请人获得的提成占该笔到账额度的比例（0.1 表示 10%），默认 0 即不提成
+	AffTopupCommissionRate float64 `json:"aff_topup_commission_rate"`
 }
 
 const CurrentComplianceTermsVersion = "v1"
@@ -42,6 +49,16 @@ func GetTopupUsdMultiplier() float64 {
 	if v <= 0 {
 		// 倍率必须为正，非法值回退默认 1
 		return 1.0
+	}
+	return v
+}
+
+// GetAffTopupCommissionRate 返回充值提成比例，默认 0（不提成）。
+// 值非法（小于 0、大于 1 或 NaN）时回退为 0，避免发放负数或超过到账额度的提成。
+func GetAffTopupCommissionRate() float64 {
+	v := paymentSetting.AffTopupCommissionRate
+	if v < 0 || v > 1 || math.IsNaN(v) {
+		return 0
 	}
 	return v
 }
