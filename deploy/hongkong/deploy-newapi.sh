@@ -2,10 +2,10 @@
 #
 # deploy-newapi.sh  (香港节点 / hongkong)
 #
-# 在香港服务器上把 new-api 以 docker 容器方式部署起来，复用国内服务器
-# (140.143.183.34) 上已部署好的 MySQL 8 与 Redis 6 —— 多节点共享同一套数据库与缓存。
+# 在香港服务器上把 new-api 以 docker 容器方式部署起来，复用腾讯云服务器
+# (140.143.183.34，仅运行 MySQL 与 Redis) 上已部署好的 MySQL 8 与 Redis 6 —— 多节点共享同一套数据库与缓存。
 # 香港节点以 slave 角色运行（NODE_TYPE=slave），不跑后台迁移/调度/清理任务
-# （这些仍由国内 master 负责），仅对外提供 relay 服务并如实计费。
+# （这些由杭州主节点 121.41.113.239 负责），仅对外提供 relay 服务并如实计费。
 #
 # 镜像来源：从 fork（REPO_URL）克隆源码，在本地 docker build（多阶段 Dockerfile：
 #           bun 前端 + Go 后端，均在容器内完成）。每次 update 自动拉最新代码并重建。
@@ -49,7 +49,7 @@ NEWAPI_DATA_DIR="${NEWAPI_DATA_DIR:-/data/new-api/data}"
 NEWAPI_LOG_DIR="${NEWAPI_LOG_DIR:-/data/new-api/logs}"
 SHARED_NETWORK="${SHARED_NETWORK:-newapi-net}"
 
-# ---- 国内服务器（共享的 MySQL + Redis）----
+# ---- 腾讯云服务器（共享的 MySQL + Redis）----
 CHINA_HOST="${CHINA_HOST:-140.143.183.34}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
 REDIS_PORT="${REDIS_PORT:-6379}"
@@ -144,7 +144,7 @@ tcp_reachable() {
 }
 
 preflight() {
-  log "前置自检：国内 ${CHINA_HOST} 的 MySQL:${MYSQL_PORT} / Redis:${REDIS_PORT} ..."
+  log "前置自检：腾讯云 ${CHINA_HOST} 的 MySQL:${MYSQL_PORT} / Redis:${REDIS_PORT} ..."
   local fail=0
   tcp_reachable "${CHINA_HOST}" "${MYSQL_PORT}" \
     && ok "MySQL 端口可达：${CHINA_HOST}:${MYSQL_PORT}" \
@@ -152,9 +152,9 @@ preflight() {
   tcp_reachable "${CHINA_HOST}" "${REDIS_PORT}" \
     && ok "Redis 端口可达：${CHINA_HOST}:${REDIS_PORT}" \
     || { err "Redis 端口不可达：${CHINA_HOST}:${REDIS_PORT}"; fail=1; }
-  (( fail )) && { err "先确认国内 3306/6379 对 47.76.143.111 放行（云安全组）。"; exit 1; }
+  (( fail )) && { err "先确认腾讯云 3306/6379 对 47.76.143.111 放行（云安全组）。"; exit 1; }
 
-  warn "跨公网明文传输：确认国内安全组只放行本机 IP，密码非示例值。"
+  warn "跨公网明文传输：确认腾讯云安全组只放行本机 IP，密码非示例值。"
   [[ -z "${SESSION_SECRET}" ]] && \
     warn "SESSION_SECRET 未设置：本机重启后会话失效；多节点建议两端设同一随机串。"
 

@@ -17,8 +17,14 @@
 #   bash deploy/china/deploy-from-local.sh logs         # 跟随日志（Ctrl-C 退出）
 #   bash deploy/china/deploy-from-local.sh images       # 列出服务器上的 new-api 镜像
 #
+# 服务器说明：
+#   121.41.113.239   杭州（阿里云 cn-hangzhou），new-api 主节点，登录用户 root（默认目标）
+#   47.76.143.111    香港，new-api 从节点，登录用户 root
+#   140.143.183.34   腾讯云，只运行 MySQL 与 Redis（两个节点共用的数据库），不部署 new-api
+#                    （该机器上的 SSH 用户是 ubuntu，仅用于排查数据库问题）
+#
 # 常用覆盖（环境变量）：
-#   SSH_USER=ubuntu SSH_HOST=140.143.183.34 SSH_PORT=22
+#   SSH_USER=root SSH_HOST=121.41.113.239 SSH_PORT=22
 #   SSH_PASSWORD=...        # 仅密码登录的机器用；建议改用密钥
 #   SSH_PROXY='nc -X 5 -x 127.0.0.1:7897 %h %p'   # 跨境线路被墙时走本地代理
 #   IMAGE_REPO=new-api-custom CONTAINER=new-api CADDY_CONTAINER=caddy
@@ -30,8 +36,8 @@
 set -euo pipefail
 
 # ---------------- 可配置项（均支持环境变量覆盖）----------------
-SSH_USER="${SSH_USER:-ubuntu}"
-SSH_HOST="${SSH_HOST:-140.143.183.34}"
+SSH_USER="${SSH_USER:-root}"
+SSH_HOST="${SSH_HOST:-121.41.113.239}"
 SSH_PORT="${SSH_PORT:-22}"
 SSH_PROXY="${SSH_PROXY:-}"
 SSH_PASSWORD="${SSH_PASSWORD:-}"

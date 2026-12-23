@@ -1,8 +1,9 @@
 # deploy/hongkong — 香港节点部署脚本与文档
 
-在香港服务器（`47.76.143.111`）上把 new-api 以 Docker 容器方式部署起来，复用国内
-`140.143.183.34` 上已有的 MySQL 8 / Redis 6 —— 与国内 master 共享同一套数据库与缓存。
-香港节点以 **slave** 角色运行，只对外提供 relay 服务并如实计费，不跑迁移/调度/清理任务。
+在香港服务器（`47.76.143.111`）上把 new-api 以 Docker 容器方式部署起来，复用腾讯云
+`140.143.183.34` 上已有的 MySQL 8 / Redis 6 —— 与杭州主节点（`121.41.113.239`）共享同一套数据库与缓存。
+香港节点以 **slave** 角色运行，只对外提供 relay 服务并如实计费，不跑迁移/调度/清理任务
+（这些由杭州主节点负责；腾讯云那台只运行 MySQL 与 Redis，不部署 new-api）。
 
 ## 与 `deploy/overseas/` 的关系
 
@@ -133,7 +134,9 @@ ssh root@47.76.143.111 'DOMAIN=hk.litemall.asia bash ~/deploy-newapi.sh update'
 浏览器 ──3000──▶ new-api（香港容器）
                     │ 跨公网
                     ▼
-          140.143.183.34:3306 (mysql8) / :6379 (redis6)   ← 国内 master
+          140.143.183.34:3306 (mysql8) / :6379 (redis6)   ← 腾讯云（仅数据库）
+                    ▲
+杭州主节点 121.41.113.239 (master，负责迁移/调度) 也连接这套数据库
 ```
 
 | 项 | 默认值 |
@@ -161,7 +164,7 @@ ssh root@47.76.143.111 'DOMAIN=hk.litemall.asia bash ~/deploy-newapi.sh update'
 | `REPO_URL` / `REPO_BRANCH` | fork / `main` | 源码仓库与分支 |
 | `SOURCE_DIR` | `/data/new-api/src` | 克隆目录 |
 | `SOURCE_MODE` | `git` | `local`=用现有源码，不连 GitHub |
-| `CHINA_HOST` | `140.143.183.34` | 国内 DB/Redis 主机 |
+| `CHINA_HOST` | `140.143.183.34` | 腾讯云 DB/Redis 主机（杭州、香港两个节点共用） |
 | `MYSQL_PORT` / `REDIS_PORT` | 3306 / 6379 | 端口 |
 | `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DB` | root / 622851Tt. / new-api | 凭据 |
 | `REDIS_USER` / `REDIS_PASSWORD` | root / 622851Tt. | Redis ACL |
@@ -203,7 +206,7 @@ ssh root@47.76.143.111 'docker exec -it new-api sh'
 2. **计费严格性**：原子 DB 增量本身跨节点安全，但要求两端 `BATCH_UPDATE_ENABLED=false`，
    否则一端批量 flush 的滞后 DB 写会让另一端缓存回填偏高、可能超用。
 3. **SESSION_SECRET**：两端设同一随机串，否则跨节点登录态不互认、各自重启后会话失效。
-4. **审计日志**：`NODE_NAME=new-api-hk-1` 与国内 `new-api-node-1`、东京
+4. **审计日志**：`NODE_NAME=new-api-hk-1` 与杭州主节点（当前为 `new-api-hz-1`）、东京
    `new-api-overseas` 区分，便于定位来源。
 
 ## 七、故障排查

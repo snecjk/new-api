@@ -1,9 +1,9 @@
 # 海外节点 New-API 部署脚本使用说明（复用国内 MySQL + Redis）
 
 本脚本在**海外服务器**上把 **new-api** 以 docker 容器方式部署起来，并**跨公网复用
-国内服务器（`140.143.183.34`）上已部署好的 `mysql8` / `redis6`**——即多节点共享同一套
+腾讯云服务器（`140.143.183.34`，仅运行 MySQL 与 Redis）上已部署好的 `mysql8` / `redis6`**——即多节点共享同一套
 数据库与缓存。海外节点以 **slave** 角色（`NODE_TYPE=slave`）运行，不跑后台迁移/调度/
-清理任务（仍由国内 master 负责），仅对外提供 relay 服务并如实计费。
+清理任务（由杭州主节点 `121.41.113.239` 负责），仅对外提供 relay 服务并如实计费。
 
 配套脚本：[`deploy-newapi.sh`](deploy-newapi.sh)
 
@@ -87,7 +87,7 @@ MySQL/Redis 默认**不走 TLS**，跨公网传输的是**明文**（含密码 `
 
 | 配置 | 海外取值 | 为什么 |
 |------|----------|--------|
-| `NODE_TYPE` | `slave` | slave 跳过后台任务（DB 迁移、auth 清理、系统任务调度器、authz 内置策略**播种**、订阅重置、codex 凭证刷新等），避免与国内 master 重复执行。slave **仍主动跑**周期性 authz 策略**重载**（`StartPolicySync`）与系统实例上报（`StartSystemInstanceReporter`，让本机出现在「系统信息」多实例列表）——这两项本就该每节点都跑。relay 服务与计费不受影响，slave 正常对外服务。 |
+| `NODE_TYPE` | `slave` | slave 跳过后台任务（DB 迁移、auth 清理、系统任务调度器、authz 内置策略**播种**、订阅重置、codex 凭证刷新等），避免与主节点（杭州 `121.41.113.239`）重复执行。slave **仍主动跑**周期性 authz 策略**重载**（`StartPolicySync`）与系统实例上报（`StartSystemInstanceReporter`，让本机出现在「系统信息」多实例列表）——这两项本就该每节点都跑。relay 服务与计费不受影响，slave 正常对外服务。 |
 | `NODE_NAME` | `new-api-overseas` | 审计日志区分来源；与国内 `new-api-node-1` 不同即可。 |
 | `SESSION_SECRET` | **两端设同一随机串** | 多节点共享 DB：登录态/签名若要跨节点互认，两端必须用同一个密钥。`CRYPTO_SECRET` 默认回退到 `SESSION_SECRET`，设它即同时统一两端签名密钥。 |
 | `BATCH_UPDATE_ENABLED` | `false`（默认） | 跨境链路下每请求即时原子写库：预扣费失败即拒请求（不产生免费调用），无批次 flush 丢失风险。两种模式均为原子增量；但跨节点计费严格性要求两端都 false（见下「计费安全性」）。 |

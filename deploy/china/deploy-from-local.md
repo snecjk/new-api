@@ -45,7 +45,13 @@ docker rm -f new-api → docker run（回放快照）──▶ /data/new-api/{da
 在本地仓库根目录执行：
 
 ```sh
-# 部署当前分支（默认目标 ubuntu@140.143.183.34:22）
+# 部署当前分支（默认目标 杭州 121.41.113.239，用户 root）
+bash deploy/china/deploy-from-local.sh deploy
+
+# 部署到香港从节点（源码上传方式，容器配置按原容器重建）
+SSH_HOST=47.76.143.111 bash deploy/china/deploy-from-local.sh deploy
+
+# 部署当前分支到默认目标
 bash deploy/china/deploy-from-local.sh deploy
 
 # 只看状态 / 日志 / 镜像
@@ -77,8 +83,8 @@ bash deploy/china/deploy-from-local.sh rollback /data/new-api/image-updates/2026
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `SSH_USER` | `ubuntu` | SSH 用户 |
-| `SSH_HOST` | `140.143.183.34` | 服务器地址 |
+| `SSH_USER` | `root` | SSH 用户 |
+| `SSH_HOST` | `121.41.113.239` | 服务器地址（杭州主节点；香港从节点为 `47.76.143.111`） |
 | `SSH_PORT` | `22` | SSH 端口 |
 | `SSH_PASSWORD` | 空 | 仅密码登录时用；建议改用密钥 |
 | `SSH_PROXY` | 空 | `ProxyCommand`，跨境线路被挡时用，例如 `nc -X 5 -x 127.0.0.1:7897 %h %p` |
@@ -110,7 +116,7 @@ SSH_PASSWORD='***' bash deploy/china/deploy-from-local.sh deploy
 bash deploy/china/deploy-from-local.sh status
 
 # 手动确认
-ssh ubuntu@140.143.183.34 \
+ssh root@121.41.113.239 \
   'docker ps --format "{{.Names}}\t{{.Image}}\t{{.Status}}"; \
    docker exec new-api wget -qO- http://localhost:3000/api/status | head -c 120'
 ```

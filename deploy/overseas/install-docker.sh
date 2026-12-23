@@ -9,7 +9,7 @@
 #   4.（可选）把指定用户加入 docker 组（免 sudo 跑 docker 命令）
 #
 # 与国内 install-docker-redis-mysql.sh 的区别：本脚本【装 Docker + git，不装 Redis/MySQL】——
-# 海外节点复用国内 140.143.183.34 上已部署好的 MySQL+Redis，本地不需要这两者。
+# 海外节点复用腾讯云 140.143.183.34 上已部署好的 MySQL+Redis，本地不需要这两者。
 # 镜像源默认用官方 download.docker.com（海外东京可直连）；Docker Hub 不配镜像加速
 # （海外直连 Docker Hub 即可）。两者均可经环境变量改回国内镜像。
 #
@@ -175,7 +175,7 @@ Git     : $(git --version 2>/dev/null | head -1)
 apt 源  : ${DOCKER_APT_MIRROR}/linux/ubuntu
 Hub 加速: ${DOCKER_REGISTRY_MIRROR:-无（直连 Docker Hub）}
 
-下一步——上传并启动 new-api（复用国内 140.143.183.34 的 MySQL+Redis；start 会从 fork
+下一步——上传并启动 new-api（复用腾讯云 140.143.183.34 的 MySQL+Redis；start 会从 fork
 克隆源码并本地 docker build，首次约 3-8 分钟，无需手动构建/推送镜像）：
   scp -P 10009 deploy/overseas/deploy-newapi.sh root@38.226.195.219:~/deploy-newapi.sh
   ssh -p 10009 root@38.226.195.219 'sudo bash ~/deploy-newapi.sh start'

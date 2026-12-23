@@ -2,10 +2,10 @@
 #
 # deploy-newapi.sh  (海外节点 / overseas)
 #
-# 在海外服务器上把 new-api 以 docker 容器方式部署起来，复用国内服务器
-# (140.143.183.34) 上已部署好的 MySQL 8 (mysql8:3306) 与 Redis 6 (redis6:6379)
+# 在海外服务器上把 new-api 以 docker 容器方式部署起来，复用腾讯云服务器
+# (140.143.183.34，仅运行 MySQL 与 Redis) 上已部署好的 MySQL 8 (mysql8:3306) 与 Redis 6 (redis6:6379)
 # —— 即多节点共享同一套数据库与缓存。海外节点以 slave 角色运行
-# (NODE_TYPE=slave)，不跑后台迁移/调度/清理等任务（这些仍由国内 master 负责），
+# (NODE_TYPE=slave)，不跑后台迁移/调度/清理等任务（这些由杭州主节点 121.41.113.239 负责），
 # 仅对外提供 relay 服务并如实计费。
 #
 # 镜像来源：从你的 fork（REPO_URL，默认 https://github.com/snecjk/new-api.git）克隆源码，
@@ -21,8 +21,8 @@
 #   sudo bash deploy-newapi.sh update   # 拉取 fork 最新代码 + 重新构建镜像 + 重建容器
 #
 # 连接拓扑：
-#   海外 new-api 容器 ──公网──▶ 国内 140.143.183.34:3306 (MySQL) / :6379 (Redis)
-#   （依赖容器在国内服务器的 docker 网络里，跨机走公网 IP+端口，不用容器名解析）
+#   海外 new-api 容器 ──公网──▶ 腾讯云 140.143.183.34:3306 (MySQL) / :6379 (Redis)
+#   （依赖容器在腾讯云服务器的 docker 网络里，跨机走公网 IP+端口，不用容器名解析）
 #   数据持久化：海外宿主机 /data/new-api/{data,logs,src}（src=fork 源码克隆目录）
 #
 # 目标服务器（海外，本脚本运行机）：
@@ -60,7 +60,7 @@ NEWAPI_LOG_DIR="${NEWAPI_LOG_DIR:-/data/new-api/logs}"
 # 共享网络（仅用于将来在海外挂本地反代容器；不依赖任何本地 redis/mysql 容器）
 SHARED_NETWORK="${SHARED_NETWORK:-newapi-net}"
 
-# ---- 国内服务器（共享的 MySQL + Redis 在这里，跨机走公网 IP+端口）----
+# ---- 腾讯云服务器（共享的 MySQL + Redis 在这里，跨机走公网 IP+端口）----
 CHINA_HOST="${CHINA_HOST:-140.143.183.34}"
 MYSQL_PORT="${MYSQL_PORT:-3306}"
 REDIS_PORT="${REDIS_PORT:-6379}"

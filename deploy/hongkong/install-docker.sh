@@ -13,7 +13,7 @@
 #   - 香港机是 Alibaba Cloud Linux 3（RHEL 系 / el8 兼容），yum 源缺 docker-ce，
 #     需显式加 docker-ce 仓库并固定 releasever（该发行版 $releasever=3，docker 无对应目录）
 #   - 新增 swap 配置：2G 内存本地构建镜像会 OOM，默认加 4G swap
-#   - 不装 Redis/MySQL：香港节点复用国内 140.143.183.34 上已有的 MySQL+Redis
+#   - 不装 Redis/MySQL：香港节点复用腾讯云 140.143.183.34 上已有的 MySQL+Redis
 #
 # 用法（在香港服务器上）：
 #   sudo bash install-docker.sh
@@ -215,7 +215,7 @@ Docker  ：$(docker --version 2>/dev/null)
 Compose ：$(docker compose version 2>/dev/null || echo 未安装)
 Git     ：$(git --version 2>/dev/null)
 
-下一步——上传并启动 new-api（复用国内 140.143.183.34 的 MySQL+Redis）：
+下一步——上传并启动 new-api（复用腾讯云 140.143.183.34 的 MySQL+Redis）：
   scp deploy/hongkong/deploy-newapi.sh root@47.76.143.111:~/deploy-newapi.sh
   ssh root@47.76.143.111 'sudo bash ~/deploy-newapi.sh start'
 （详见 deploy/hongkong/deploy-newapi.md）

@@ -70,7 +70,7 @@ sudo bash ~/deploy-newapi.sh status   # 「最新提交」应为刚 push 的提�
 ```
 
 > 存量服务器上的 `~/deploy-newapi.sh` 可能是旧版（不会自动拉代码）：
-> 先把仓库里新版脚本覆盖上传一次（`scp deploy/china/deploy-newapi.sh ubuntu@140.143.183.34:~/`），
+> 先把仓库里新版脚本覆盖上传一次（`scp deploy/china/deploy-newapi.sh root@121.41.113.239:~/`），
 > 此后每次更新只需上面两条命令。
 
 兜底路径（国内网络连不上 GitHub）：源码包上传到 `SOURCE_DIR`，用离线模式更新：
@@ -78,7 +78,7 @@ sudo bash ~/deploy-newapi.sh status   # 「最新提交」应为刚 push 的提�
 ```bash
 # 本地终端（仓库根目录）
 git archive HEAD --format=tar.gz --prefix=new-api-src/ -o /tmp/new-api-src.tar.gz
-scp /tmp/new-api-src.tar.gz ubuntu@140.143.183.34:~/
+scp /tmp/new-api-src.tar.gz root@121.41.113.239:~/
 # 服务器（解压到 SOURCE_DIR，离线模式 update：构建 + 重建容器，不连 GitHub）
 sudo rm -rf /data/new-api/src && sudo mkdir -p /data/new-api/src && sudo tar xzf ~/new-api-src.tar.gz -C /data/new-api/src --strip-components=1
 sudo SOURCE_MODE=local bash ~/deploy-newapi.sh update
