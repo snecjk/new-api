@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "全站统计（北京时间），不含模拟订单。实收仅计支付宝和易支付成功订单，按完成时间统计人民币。筛选只影响下方列表。",
+    "Pending orders": "待支付订单",
+    "Successful orders": "成功订单",
+    "Total received": "累计实收",
+    "Month received": "本月实收",
+    "Today received": "今日实收",
+    "Currency unknown": "币种未知",
+    "Completed at": "完成时间",
+    "Order number": "订单号",
+    "View all top-up orders.": "查看全站充值订单。",
+    "Top-up Records": "充值记录",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "全站統計（UTC+8），排除測試訂單。實收按支付寶及易支付成功付款完成時間統計人民幣。篩選僅適用於列表。",
+    "Pending orders": "待付款訂單",
+    "Successful orders": "成功訂單",
+    "Total received": "累計實收",
+    "Month received": "本月實收",
+    "Today received": "今日實收",
+    "Currency unknown": "幣別未知",
+    "Completed at": "完成時間",
+    "Order number": "訂單號",
+    "View all top-up orders.": "查看全站儲值訂單。",
+    "Top-up Records": "儲值記錄",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

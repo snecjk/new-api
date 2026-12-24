@@ -280,7 +280,8 @@ export async function getUserBillingHistory(
 export async function getAllBillingHistory(
   page: number,
   pageSize: number,
-  keyword?: string
+  keyword?: string,
+  filters?: { status: string; start_date: string; end_date: string }
 ): Promise<ApiResponse<BillingHistoryResponse>> {
   const params = new URLSearchParams({
     p: page.toString(),
@@ -288,6 +289,9 @@ export async function getAllBillingHistory(
   })
   if (keyword) {
     params.append('keyword', keyword)
+  }
+  for (const [key, value] of Object.entries(filters ?? {})) {
+    if (value) params.set(key, value)
   }
   const res = await api.get(`/api/user/topup?${params.toString()}`)
   return res.data
@@ -301,4 +305,22 @@ export async function completeOrder(
 ): Promise<ApiResponse> {
   const res = await api.post('/api/user/topup/complete', request)
   return res.data
+}
+
+export async function getTopupSummary() {
+  const { data } = await api.get<
+    ApiResponse<{
+      today: number
+      month: number
+      total: number
+      successful: number
+      pending: number
+    }>
+  >('/api/user/topup/summary', {
+    // Older servers cached missing API routes for a week. Revalidate on refresh.
+    headers: { 'Cache-Control': 'no-cache, no-store' },
+    params: { v: 1 },
+  })
+  if (!data.success || !data.data) throw new Error(data.message)
+  return data.data
 }

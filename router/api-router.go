@@ -141,6 +141,7 @@ func SetApiRouter(router *gin.Engine) {
 			{
 				adminRoute.GET("/", controller.GetAllUsers)
 				adminRoute.GET("/topup", controller.GetAllTopUps)
+				adminRoute.GET("/topup/summary", controller.GetTopUpSummary)
 				adminRoute.POST("/topup/complete", controller.AdminCompleteTopUp)
 				adminRoute.POST("/topup/simulate", controller.AdminSimulateTopUp)
 				adminRoute.GET("/search", controller.SearchUsers)

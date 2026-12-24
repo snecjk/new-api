@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "Весь сайт (UTC+8), без тестов. Поступления Alipay и Epay в CNY по дате оплаты. Фильтры только для списка.",
+    "Pending orders": "Ожидают оплаты",
+    "Successful orders": "Успешные заказы",
+    "Total received": "Всего получено",
+    "Month received": "За месяц",
+    "Today received": "За сегодня",
+    "Currency unknown": "Валюта неизвестна",
+    "Completed at": "Дата завершения",
+    "Order number": "Номер заказа",
+    "View all top-up orders.": "Все заказы на пополнение.",
+    "Top-up Records": "История пополнений",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

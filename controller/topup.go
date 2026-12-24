@@ -491,20 +491,55 @@ func GetUserTopUps(c *gin.Context) {
 }
 
 // GetAllTopUps 管理员获取全平台充值记录
+var topUpZone = time.FixedZone("UTC+8", 8*3600)
+
+func GetTopUpSummary(c *gin.Context) {
+	now := time.Now().In(topUpZone)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, topUpZone)
+	summary, err := model.GetTopUpSummary(today.Unix(), today.AddDate(0, 0, 1-today.Day()).Unix(), today.AddDate(0, 0, 1).Unix())
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, summary)
+}
+
 func GetAllTopUps(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
-	keyword := c.Query("keyword")
-
-	var (
-		topups []*model.TopUp
-		total  int64
-		err    error
-	)
-	if keyword != "" {
-		topups, total, err = model.SearchAllTopUps(keyword, pageInfo)
-	} else {
-		topups, total, err = model.GetAllTopUps(pageInfo)
+	filter := model.TopUpFilter{Status: c.Query("status")}
+	switch filter.Status {
+	case "", common.TopUpStatusSuccess, common.TopUpStatusPending, common.TopUpStatusFailed, common.TopUpStatusExpired:
+	default:
+		common.ApiErrorMsg(c, "Invalid status")
+		return
 	}
+	for key, dest := range map[string]*int64{"start_date": &filter.Start, "end_date": &filter.End} {
+		if value := c.Query(key); value != "" {
+			date, err := time.ParseInLocation("2006-01-02", value, topUpZone)
+			dateOnly := err == nil
+			if !dateOnly {
+				date, err = time.Parse(time.RFC3339, value)
+			}
+			if err != nil || date.Unix() <= 0 {
+				common.ApiErrorMsg(c, "Invalid date")
+				return
+			}
+			if key == "end_date" {
+				if dateOnly {
+					date = date.AddDate(0, 0, 1)
+				} else {
+					// The picker displays minutes; include the entire selected end minute.
+					date = date.Truncate(time.Minute).Add(time.Minute)
+				}
+			}
+			*dest = date.Unix()
+		}
+	}
+	if filter.End != 0 && filter.Start >= filter.End {
+		common.ApiErrorMsg(c, "Invalid date range")
+		return
+	}
+	topups, total, err := model.SearchFilteredTopUps(c.Query("keyword"), pageInfo, filter)
 	if err != nil {
 		common.ApiError(c, err)
 		return

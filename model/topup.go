@@ -293,6 +293,39 @@ func SearchUserTopUps(userId int, keyword string, pageInfo *common.PageInfo) (to
 
 // SearchAllTopUps 按订单号搜索全平台充值记录（管理员使用，不限制时间窗口）
 func SearchAllTopUps(keyword string, pageInfo *common.PageInfo) (topups []*TopUp, total int64, err error) {
+	return SearchFilteredTopUps(keyword, pageInfo, TopUpFilter{})
+}
+
+type TopUpFilter struct {
+	Status     string
+	Start, End int64
+}
+
+type TopUpSummary struct {
+	Today      float64 `json:"today"`
+	Month      float64 `json:"month"`
+	Total      float64 `json:"total"`
+	Successful int64   `json:"successful"`
+	Pending    int64   `json:"pending"`
+}
+
+func GetTopUpSummary(today, month, tomorrow int64) (TopUpSummary, error) {
+	var summary TopUpSummary
+	// Only channels with known CNY payments; never sum mixed currencies or test credits.
+	err := DB.Model(&TopUp{}).Where("payment_provider <> ? AND payment_method <> ?", PaymentProviderTest, PaymentMethodTest).
+		Select(`COUNT(CASE WHEN status = ? THEN 1 END) AS successful,
+ COUNT(CASE WHEN status = ? THEN 1 END) AS pending,
+ COALESCE(SUM(CASE WHEN status = ? AND payment_provider IN ? AND complete_time >= ? AND complete_time < ? THEN money ELSE 0 END),0) AS today,
+ COALESCE(SUM(CASE WHEN status = ? AND payment_provider IN ? AND complete_time >= ? AND complete_time < ? THEN money ELSE 0 END),0) AS month,
+ COALESCE(SUM(CASE WHEN status = ? AND payment_provider IN ? THEN money ELSE 0 END),0) AS total`,
+			common.TopUpStatusSuccess, common.TopUpStatusPending,
+			common.TopUpStatusSuccess, []string{PaymentProviderAlipay, PaymentProviderEpay}, today, tomorrow,
+			common.TopUpStatusSuccess, []string{PaymentProviderAlipay, PaymentProviderEpay}, month, tomorrow,
+			common.TopUpStatusSuccess, []string{PaymentProviderAlipay, PaymentProviderEpay}).Scan(&summary).Error
+	return summary, err
+}
+
+func SearchFilteredTopUps(keyword string, pageInfo *common.PageInfo, filter TopUpFilter) (topups []*TopUp, total int64, err error) {
 	tx := DB.Begin()
 	if tx.Error != nil {
 		return nil, 0, tx.Error
@@ -304,6 +337,15 @@ func SearchAllTopUps(keyword string, pageInfo *common.PageInfo) (topups []*TopUp
 	}()
 
 	query := tx.Model(&TopUp{})
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+	if filter.Start != 0 {
+		query = query.Where("create_time >= ?", filter.Start)
+	}
+	if filter.End != 0 {
+		query = query.Where("create_time < ?", filter.End)
+	}
 	if keyword != "" {
 		pattern, perr := sanitizeLikePattern(keyword)
 		if perr != nil {

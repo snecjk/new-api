@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "Site entier (UTC+8), hors tests. Encaissements Alipay et Epay en CNY par date de paiement. Filtres sur la liste uniquement.",
+    "Pending orders": "En attente",
+    "Successful orders": "Commandes réussies",
+    "Total received": "Total encaissé",
+    "Month received": "Ce mois-ci",
+    "Today received": "Aujourd’hui",
+    "Currency unknown": "Devise inconnue",
+    "Completed at": "Date de finalisation",
+    "Order number": "Numéro de commande",
+    "View all top-up orders.": "Consulter toutes les recharges.",
+    "Top-up Records": "Historique des recharges",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

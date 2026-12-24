@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "Toàn hệ thống (UTC+8), trừ đơn thử. Thu CNY qua Alipay và Epay theo ngày thanh toán. Chỉ lọc danh sách.",
+    "Pending orders": "Chờ thanh toán",
+    "Successful orders": "Đơn thành công",
+    "Total received": "Tổng thực thu",
+    "Month received": "Thu tháng này",
+    "Today received": "Thu hôm nay",
+    "Currency unknown": "Không rõ tiền tệ",
+    "Completed at": "Thời gian hoàn tất",
+    "Order number": "Mã đơn hàng",
+    "View all top-up orders.": "Xem tất cả đơn nạp tiền.",
+    "Top-up Records": "Lịch sử nạp tiền",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

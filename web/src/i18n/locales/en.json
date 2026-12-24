@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "Sitewide, UTC+8. Receipts: successful Alipay and Epay payments in CNY by completion time. Test orders excluded. Filters apply to the list only.",
+    "Pending orders": "Pending orders",
+    "Successful orders": "Successful orders",
+    "Total received": "Total received",
+    "Month received": "Received this month",
+    "Today received": "Received today",
+    "Currency unknown": "Currency unknown",
+    "Completed at": "Completed at",
+    "Order number": "Order number",
+    "View all top-up orders.": "View all top-up orders.",
+    "Top-up Records": "Top-up Records",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

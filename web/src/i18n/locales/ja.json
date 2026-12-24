@@ -1,5 +1,16 @@
 {
   "translation": {
+    "Top-up summary scope": "全体（UTC+8）、テストを除く。入金はAlipay・Epayの決済完了日時別の人民元。絞り込みは一覧のみ。",
+    "Pending orders": "支払い待ち",
+    "Successful orders": "成功注文",
+    "Total received": "累計入金",
+    "Month received": "今月の入金",
+    "Today received": "本日の入金",
+    "Currency unknown": "通貨不明",
+    "Completed at": "完了日時",
+    "Order number": "注文番号",
+    "View all top-up orders.": "全ユーザーのチャージ注文を表示します。",
+    "Top-up Records": "チャージ履歴",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

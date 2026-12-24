@@ -142,6 +142,10 @@ export function SidebarModulesSection({
         title: t('Models'),
         description: t('Manage catalog visibility and pricing.'),
       },
+      topupRecords: {
+        title: t('Top-up Records'),
+        description: t('View all top-up orders.'),
+      },
       redemption: {
         title: t('Redeem codes'),
         description: t('Create and review invite or credit codes.'),
