@@ -74,11 +74,17 @@ ensure_upstream() {
 # ---------------- direct 模式：Caddy ----------------
 write_caddyfile() {
   mkdir -p "${CADDY_BASE_DIR}/data" "${CADDY_BASE_DIR}/config"
+  local file="${CADDY_BASE_DIR}/Caddyfile" site=""
+  if [[ -f "$file" ]] && grep -qx '# BEGIN workbuddy-hk' "$file"; then
+    grep -qx '# END workbuddy-hk' "$file" || return 1
+    site=$(sed -n '/^# BEGIN workbuddy-hk$/,/^# END workbuddy-hk$/p' "$file")
+  fi
   {
     if [[ -n "${ACME_EMAIL}" ]]; then
       printf '{\n\temail %s\n}\n\n' "${ACME_EMAIL}"
     fi
     printf '%s {\n\tencode gzip zstd\n\treverse_proxy %s\n}\n' "${DOMAIN}" "${UPSTREAM}"
+    if [[ -n "$site" ]]; then printf '%s\n' "$site"; fi
   } > "${CADDY_BASE_DIR}/Caddyfile"
   ok "Caddyfile 已写入 ${CADDY_BASE_DIR}/Caddyfile"
 }
